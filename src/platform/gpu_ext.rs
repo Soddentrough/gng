@@ -1,4 +1,4 @@
-/* sys_info_v2/gatherer/src/platform/gpu_trait.rs
+/* sys_info_v2/gatherer/src/platform/gpu_ext.rs
  *
  * Copyright 2023 Romeo Calota
  *
