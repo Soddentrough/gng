@@ -66,8 +66,8 @@ impl Default for DiskInfo {
             formatted: 0,
             system_disk: false,
 
-            busy_percent: 0.0,
-            response_time_ms: 0.0,
+            busy_percent: 0.,
+            response_time_ms: 0.,
             read_speed: 0,
             write_speed: 0,
         }
