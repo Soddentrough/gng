@@ -1,0 +1,17 @@
+[package]
+name = "magpie-platform"
+version = "1.0.0"
+edition = "2021"
+
+[features]
+skip-codegen = ["types/skip-codegen"]
+
+[dependencies]
+anyhow = "1.0"
+log = "0.4.22"
+parking_lot = "0.12"
+rayon = "1.10"
+
+[dependencies.types]
+package = "magpie-types"
+path = "../types"

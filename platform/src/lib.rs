@@ -1,0 +1,187 @@
+/* src/lib.rs
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+use std::collections::HashMap;
+use std::num::NonZeroU32;
+
+pub use anyhow::Error;
+pub use anyhow::Result;
+pub use parking_lot::Mutex;
+use rayon::{ThreadPool, ThreadPoolBuilder};
+pub use types::IntoEnumIterator;
+
+use crate::disks::DisksHandler;
+use apps::{App, AppCache, AppsHandler};
+use cpu::{Cpu, CpuCache, CpuHandler};
+use disks::DisksCache;
+use gpus::{Gpu, GpuCache, GpusHandler};
+use memory::{Memory, MemoryCache, MemoryDevice, MemoryHandler};
+use network::{Connection, NetworkCache, NetworkHandler};
+use processes::{Process, ProcessCache, ProcessesHandler};
+use services::{Service, ServiceCache, ServiceManager, ServicesHandler};
+
+pub mod apps;
+pub mod cpu;
+pub mod disks;
+pub mod gpus;
+pub mod ipc;
+pub mod memory;
+pub mod network;
+pub mod processes;
+pub mod services;
+
+pub trait DataCacheTypes {
+    type AppCache: AppCache + Send;
+    type CpuCache: CpuCache + Send;
+    type DisksCache: DisksCache + Send;
+    type GpuCache: GpuCache + Send;
+    type MemoryCache: MemoryCache + Send;
+    type NetworkCache: NetworkCache + Send;
+    type ProcessCache: ProcessCache + Send;
+    type ServiceCache: ServiceCache + Send;
+    type ServicesManager: ServiceManager + Send + Sync;
+}
+
+pub struct DataCache<CT>
+where
+    CT: DataCacheTypes,
+{
+    apps: AppsHandler<CT::AppCache>,
+    cpu: CpuHandler<CT::CpuCache>,
+    disks: DisksHandler<CT::DisksCache>,
+    gpus: GpusHandler<CT::GpuCache>,
+    memory: MemoryHandler<CT::MemoryCache>,
+    network: NetworkHandler<CT::NetworkCache>,
+    processes: ProcessesHandler<CT::ProcessCache>,
+    services: ServicesHandler<CT::ServiceCache, CT::ServicesManager>,
+
+    thread_pool: ThreadPool,
+}
+
+impl<CT> DataCache<CT>
+where
+    CT: DataCacheTypes,
+{
+    pub fn new() -> Self {
+        Self {
+            apps: AppsHandler::new(),
+            cpu: CpuHandler::new(),
+            disks: DisksHandler::new(),
+            gpus: GpusHandler::new(),
+            memory: MemoryHandler::new(),
+            network: NetworkHandler::new(),
+            processes: ProcessesHandler::new(),
+            services: ServicesHandler::new(),
+
+            thread_pool: ThreadPoolBuilder::new()
+                .num_threads(4)
+                .thread_name(|i| format!("data-cache-{}", i))
+                .build()
+                .expect("Failed to create thread pool"),
+        }
+    }
+
+    pub fn refresh(&'static self) {
+        self.thread_pool.scope(|s| {
+            s.spawn(|_| {
+                self.processes.refresh();
+                self.apps.refresh(&self.processes.local_cache);
+            });
+            s.spawn(|_| self.cpu.refresh());
+            s.spawn(|_| self.disks.refresh());
+            s.spawn(|_| self.memory.refresh());
+            s.spawn(|_| self.gpus.refresh(&self.processes.local_cache));
+            s.spawn(|_| self.network.refresh());
+            s.spawn(|_| self.services.refresh());
+        });
+    }
+
+    pub fn refresh_async(&'static self) {
+        self.apps
+            .refresh_async(&self.thread_pool, &self.processes.local_cache);
+        self.cpu.refresh_async(&self.thread_pool);
+        self.disks.refresh_async(&self.thread_pool);
+        self.gpus
+            .refresh_async(&self.thread_pool, &self.processes.local_cache);
+        self.memory.refresh_async(&self.thread_pool);
+        self.network.refresh_async(&self.thread_pool);
+        self.processes.refresh_async(&self.thread_pool);
+        self.services.refresh_async(&self.thread_pool);
+    }
+
+    pub fn apps(&self) -> Vec<App> {
+        self.apps.local_cache.lock().clone()
+    }
+
+    pub fn cpu(&self) -> Cpu {
+        self.cpu.local_cache.lock().clone()
+    }
+    pub fn disks(&self) -> Vec<types::disks::Disk> {
+        self.disks.local_cache.lock().clone()
+    }
+
+    pub fn gpus(&self) -> HashMap<String, Gpu> {
+        self.gpus.local_cache.lock().clone()
+    }
+
+    pub fn memory(&self) -> Memory {
+        self.memory.local_cache.lock().clone()
+    }
+
+    pub fn memory_devices(&self) -> Vec<MemoryDevice> {
+        self.memory.local_device_cache.lock().clone()
+    }
+
+    pub fn connections(&self) -> Vec<Connection> {
+        self.network.local_cache.lock().clone()
+    }
+
+    pub fn processes(&self) -> HashMap<u32, Process> {
+        self.processes.local_cache.lock().clone()
+    }
+
+    pub fn services(&self) -> Vec<Service> {
+        self.services.local_cache.lock().clone()
+    }
+
+    pub fn service_logs(&self, id: &str, pid: Option<NonZeroU32>) -> Option<String> {
+        self.services.service_manager.logs(id, pid)
+    }
+
+    pub fn service_start(&self, id: &str) {
+        self.services.service_manager.start(id)
+    }
+
+    pub fn service_stop(&self, id: &str) {
+        self.services.service_manager.stop(id)
+    }
+
+    pub fn service_restart(&self, id: &str) {
+        self.services.service_manager.restart(id)
+    }
+
+    pub fn service_enable(&self, id: &str) {
+        self.services.service_manager.enable(id)
+    }
+
+    pub fn service_disable(&self, id: &str) {
+        self.services.service_manager.disable(id)
+    }
+}
