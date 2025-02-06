@@ -18,12 +18,52 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+use std::ffi::CStr;
+use std::io::Read;
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-mod memory;
-mod processes;
+use libc::c_ulonglong;
+
 mod apps;
 mod gpus;
+mod memory;
+mod network;
+mod processes;
+
+#[macro_export]
+macro_rules! sync {
+    ($rt: ident, $code: expr) => {
+        $rt.block_on(async { $code.await })
+    };
+}
+
+fn async_runtime() -> &'static tokio::runtime::Handle {
+    static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
+
+    RUNTIME.get_or_init(|| {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("Failed to create tokio runtime");
+
+        let handle = runtime.handle().clone();
+
+        std::thread::Builder::new()
+            .name("tokio-runtime".to_owned())
+            .spawn(move || {
+                runtime.block_on(async {
+                    loop {
+                        tokio::time::sleep(std::time::Duration::from_secs(u64::MAX)).await;
+                    }
+                });
+            })
+            .expect("Failed to spawn tokio runtime thread");
+
+        handle
+    })
+}
 
 fn cpu_count() -> usize {
     static CPU_COUNT: OnceLock<usize> = OnceLock::new();
@@ -47,11 +87,97 @@ fn cpu_count() -> usize {
         .clone()
 }
 
+fn hardware_db() -> &'static Path {
+    static MC_MAGPIE_HW_DB: OnceLock<PathBuf> = OnceLock::new();
+
+    MC_MAGPIE_HW_DB
+        .get_or_init(|| {
+            if let Ok(path) = std::env::var("MC_MAGPIE_HW_DB") {
+                PathBuf::from(path).canonicalize().unwrap_or_else(|e| {
+                    log::error!("Failed to canonicalize hardware database location: {e}. Using default location");
+                    PathBuf::from("/usr/share/missioncenter/hw.db")
+                })
+            } else {
+                log::debug!("MC_MAGPIE_HW_DB not set, using default hardware database location");
+                PathBuf::from("/usr/share/missioncenter/hw.db")
+            }
+        })
+        .as_path()
+}
+
 fn is_snap() -> bool {
     static IS_SNAP: OnceLock<bool> = OnceLock::new();
     IS_SNAP
         .get_or_init(|| std::env::var_os("SNAP_CONTEXT").is_some())
         .clone()
+}
+
+fn read_bytes_fixed<'a, const LEN: usize>(
+    path: impl Into<&'a str>,
+    what: &str,
+    buffer: &mut [u8; LEN],
+) -> Option<NonZeroUsize> {
+    let path = path.into();
+
+    let mut file = match std::fs::OpenOptions::new().read(true).open(path) {
+        Ok(f) => f,
+        Err(e) => {
+            log::warn!("Failed to read {what}. Failed to open `{path}`: {e}");
+            return None;
+        }
+    };
+
+    let bytes_read = match file.read(&mut buffer[..LEN - 1]) {
+        Ok(b) => b,
+        Err(e) => {
+            log::warn!("Failed to read {what}. Failed to read from `{path}`: {e}");
+            return None;
+        }
+    };
+
+    NonZeroUsize::new(bytes_read)
+}
+
+fn read_u64<'a>(path: impl Into<&'a str>, what: &str) -> Option<u64> {
+    let mut buffer = [0; 64];
+    let bytes_read = read_bytes_fixed(path, what, &mut buffer)?;
+
+    // Check for negative values
+    {
+        let buffer = unsafe { std::str::from_utf8_unchecked(&buffer[..bytes_read.get()]) };
+        if buffer.trim_ascii_start().starts_with('-') {
+            log::warn!(
+                "Failed to read {what}. Negative value: `{}`",
+                buffer.trim_ascii()
+            );
+            return None;
+        }
+    }
+
+    let mut end_ptr: *mut libc::c_char = std::ptr::null_mut();
+
+    // Set errno to 0 before calling strtoull
+    unsafe { libc::__errno_location().write(0) };
+    let result = unsafe { libc::strtoull(buffer.as_ptr() as _, &mut end_ptr, 10) };
+    let errno = unsafe { *libc::__errno_location() };
+
+    if errno == libc::ERANGE && result == c_ulonglong::MAX {
+        log::warn!(
+            "Failed to read {what}. Value out of range: `{:?}`",
+            CStr::from_bytes_until_nul(&buffer)
+        );
+        return None;
+    }
+
+    if result == 0 && errno != 0 {
+        log::warn!(
+            "Failed to read {what}. Invalid value: `{:?}`",
+            CStr::from_bytes_until_nul(&buffer)
+        );
+        return None;
+    }
+
+    Some(result)
 }
 
 fn sys_hz() -> usize {
@@ -70,7 +196,7 @@ fn sys_hz() -> usize {
             }
         },
     )
-        .clone()
+    .clone()
 }
 
 fn sys_page_size() -> usize {
@@ -91,6 +217,22 @@ fn sys_page_size() -> usize {
             },
         )
         .clone()
+}
+
+fn system_bus() -> Option<&'static zbus::Connection> {
+    static SYSTEM_BUS: OnceLock<Option<zbus::Connection>> = OnceLock::new();
+
+    SYSTEM_BUS
+        .get_or_init(|| {
+            match async_runtime().block_on(async { zbus::Connection::system().await }) {
+                Ok(c) => Some(c),
+                Err(e) => {
+                    log::error!("Failed to connect to session bus: {}", e);
+                    None
+                }
+            }
+        })
+        .as_ref()
 }
 
 pub struct DataCacheTypes;
