@@ -1,0 +1,1 @@
+option('skip-codegen', type : 'boolean', value : false, description : 'Skip generating sources from Protobuf files; use pre-generated sources instead')
