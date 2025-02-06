@@ -13,6 +13,7 @@ drm = "0.14"
 egl = "0.2"
 libc = "0.2"
 log = "0.4"
+sysinfo = "0.33"
 
 [dependencies.gbm]
 version = "0.18"

@@ -27,6 +27,7 @@ use std::sync::OnceLock;
 use libc::c_ulonglong;
 
 mod apps;
+mod cpu;
 mod gpus;
 mod memory;
 mod network;
@@ -85,6 +86,31 @@ fn cpu_count() -> usize {
                 - 1
         })
         .clone()
+}
+
+fn for_process_in_proc(mut cb: impl FnMut(&str, u32)) {
+    let proc = match std::fs::read_dir("/proc") {
+        Ok(proc) => proc,
+        Err(e) => {
+            log::warn!("Failed to read /proc directory: {}", e);
+            return;
+        }
+    };
+
+    let proc_entries = proc
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false));
+    for entry in proc_entries {
+        let file_name = entry.file_name();
+        let file_name = file_name.to_string_lossy();
+
+        let pid = match file_name.parse::<u32>().ok() {
+            Some(pid) => pid,
+            _ => continue,
+        };
+
+        cb(file_name.as_ref(), pid);
+    }
 }
 
 fn hardware_db() -> &'static Path {

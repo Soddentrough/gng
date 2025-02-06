@@ -1,0 +1,74 @@
+/* src/cpu/ticks.rs
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+const PROC_STAT_IGNORE: [usize; 2] = [0, 5];
+const PROC_STAT_IDLE: [usize; 1] = [4];
+const PROC_STAT_KERNEL: [usize; 2] = [6, 7];
+
+#[derive(Debug, Copy, Clone)]
+pub struct Ticks {
+    used: u64,
+    idle: u64,
+    kernel: u64,
+}
+
+impl Default for Ticks {
+    fn default() -> Self {
+        Self {
+            used: 0,
+            idle: 0,
+            kernel: 0,
+        }
+    }
+}
+
+impl Ticks {
+    pub fn update(&mut self, line: &str) -> (f32, f32) {
+        let failure = |e| {
+            log::error!("Failed to read /proc/stat: {}", e);
+            0
+        };
+        let fields = line.split_whitespace();
+        let mut new_ticks = Ticks::default();
+        for (pos, field) in fields.enumerate() {
+            match pos {
+                // 0 = cpu(num), 4 = idle, 6 + 7 kernel stuff, rest = busy time
+                x if PROC_STAT_IGNORE.contains(&x) => (),
+                x if PROC_STAT_IDLE.contains(&x) => {
+                    new_ticks.idle += field.trim().parse::<u64>().unwrap_or_else(failure)
+                }
+                x if PROC_STAT_KERNEL.contains(&x) => {
+                    new_ticks.kernel += field.trim().parse::<u64>().unwrap_or_else(failure)
+                }
+                _ => new_ticks.used += field.trim().parse::<u64>().unwrap_or_else(failure),
+            }
+        }
+        let used = new_ticks.used - self.used;
+        let kernel = new_ticks.kernel - self.kernel;
+        let idle = new_ticks.idle - self.idle;
+        let total = (used + kernel + idle) as f32;
+
+        let util = (used + kernel) as f32 / total;
+        let kernel_util = kernel as f32 / total;
+
+        *self = new_ticks;
+        (util * 100.0, kernel_util * 100.0)
+    }
+}
