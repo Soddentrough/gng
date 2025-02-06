@@ -1200,11 +1200,13 @@ dependencies = [
 name = "magpie-platform-linux"
 version = "1.0.0"
 dependencies = [
+ "arrayvec",
  "cargo-util",
  "cc",
  "flate2",
  "log",
  "magpie-platform",
+ "nix",
  "pkg-config",
  "serde",
  "serde_json",

@@ -4,10 +4,15 @@ version = "1.0.0"
 edition = "2021"
 
 [dependencies]
+arrayvec = "0.7"
 log = "0.4"
 
 [dependencies.magpie-platform]
 path = "../platform"
+
+[dependencies.nix]
+version = "0.29"
+features = ["process"]
 
 [build-dependencies]
 cargo-util = { version = "0.2" }
