@@ -2,7 +2,7 @@ cargo_build = custom_target(
     'cargo-build',
     build_by_default : true,
     build_always_stale : true,
-    output : 'magpie',
+    output : 'missioncenter-magpie',
     console : true,
     install : true,
     install_dir : get_option('bindir'),
