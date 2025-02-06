@@ -1,0 +1,9 @@
+[package]
+name = "magpie-platform-linux"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+
+[dependencies.magpie-platform]
+path = "../platform"
