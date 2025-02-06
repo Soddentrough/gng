@@ -1,7 +1,11 @@
 [package]
-build = "build/build.rs"
-name = "gatherer"
-version = "0.6.2"
+name = "magpie"
+version = "1.0.0"
+authors = [
+    "Romeo Calota <mail@romeocalota.me>",
+    "Jan Luca <janluca.oster@proton.me>",
+    "jojo235",
+]
 edition = "2021"
 
 [workspace]
@@ -11,33 +15,19 @@ members = [
     "types",
 ]
 
-[dependencies]
-anyhow = { version = "1.0" }
-app-rummage = { version = "0.2.7" }
-arrayvec = { version = "0.7" }
-ash = { version = "0.38" }
-bincode = { version = "1.3" }
-convert_case = { version = "0.6.0" }
-dbus = { version = "0.9", features = ["vendored"] }
-dbus-crossroads = { version = "0.5" }
-glob = { version = "0.3.1" }
-drm = { version = "0.14.0" }
-egl = { version = "0.2" }
-gbm = { version = "0.16.0", default-features = false, features = ["drm-support"] }
-lazy_static = { version = "1.4" }
-libc = { version = "0.2" }
-libloading = { version = "0.8" }
-log = { version = "0.4" }
-nix = { version = "0.29.0", features = ["user", "fs", "process"] }
-rayon = { version = "1.10" }
-rust-ini = { version = "0.21" }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0" }
-static_assertions = { version = "1.1" }
-thiserror = { version = "2.0.3" }
+[features]
+skip-codegen = ["magpie-platform/skip-codegen"]
 
-pollster = "0.4.0"
-udisks2 = "0.3.1"
+[dependencies]
+env_logger = "0.11"
+libc = "0.2"
+log = "0.4"
+prost = "0.13"
+signal-hook = "0.3"
+
+[dependencies.clap]
+version = "4.5"
+features = ["derive"]
 
 [dependencies.magpie-platform]
 path = "platform"
@@ -45,19 +35,12 @@ path = "platform"
 [target.'cfg(target_os = "linux")'.dependencies.magpie-platform-linux]
 path = "platform-linux"
 
-[build-dependencies]
-cargo-util = { version = "0.2" }
-cc = { version = "1.1" }
-flate2 = { version = "1.0" }
-lazy_static = { version = "1.4" }
-pkg-config = { version = "0.3" }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0" }
-sha2 = { version = "0.10" }
-tar = { version = "0.4" }
-ureq = { version = "2.10" }
+[dependencies.nng-c-sys]
+version = "1.10"
+default-features = false
 
 [profile.release]
 opt-level = 3
 lto = true
 strip = "debuginfo"
+codegen-units = 1
