@@ -23,6 +23,7 @@ use std::sync::OnceLock;
 mod memory;
 mod processes;
 mod apps;
+mod gpus;
 
 fn cpu_count() -> usize {
     static CPU_COUNT: OnceLock<usize> = OnceLock::new();

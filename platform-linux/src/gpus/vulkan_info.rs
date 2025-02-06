@@ -1,6 +1,6 @@
-/* sys_info_v2/gatherer/src/platform/linux/gpu_info/vulkan_info.rs
+/* src/gpus/vulkan_info.rs
  *
- * Copyright 2023 Romeo Calota
+ * Copyright 2025 Mission Center Developers
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,6 +18,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+use ash::vk;
+
+use magpie_platform::gpus::ApiVersion;
+
 pub struct VulkanInfo {
     _entry: ash::Entry,
     vk_instance: ash::Instance,
@@ -33,21 +37,17 @@ impl Drop for VulkanInfo {
 
 impl VulkanInfo {
     pub fn new() -> Option<Self> {
-        use crate::{critical, debug};
-        use ash::{vk, Entry};
-
-        let _entry = match unsafe { Entry::load() } {
+        let _entry = match unsafe { ash::Entry::load() } {
             Ok(e) => e,
             Err(e) => {
-                critical!(
-                    "Gatherer::GPU",
+                log::error!(
                     "Failed to get Vulkan information: Could not load 'libvulkan.so.1'; {}",
                     e
                 );
                 return None;
             }
         };
-        debug!("Gatherer::VkInfo", "Loaded Vulkan library");
+        log::debug!("Loaded Vulkan library");
 
         let app_info = vk::ApplicationInfo {
             api_version: vk::make_api_version(0, 1, 0, 0),
@@ -61,45 +61,40 @@ impl VulkanInfo {
         let instance = match unsafe { _entry.create_instance(&create_info, None) } {
             Ok(i) => i,
             Err(e) => {
-                critical!(
-                    "Gatherer::GPU",
+                log::error!(
                     "Failed to get Vulkan information: Could not create instance; {}",
                     e
                 );
                 return None;
             }
         };
-        debug!("Gatherer::VkInfo", "Created Vulkan instance");
+        log::debug!("Created Vulkan instance");
 
         Some(Self {
-            _entry: _entry,
+            _entry,
             vk_instance: instance,
         })
     }
 
     pub unsafe fn supported_vulkan_versions(
         &self,
-    ) -> Option<std::collections::HashMap<u32, crate::platform::ApiVersion>> {
-        use crate::{debug, platform::ApiVersion, warning};
-
-        let physical_devices = match self.vk_instance.enumerate_physical_devices() {
-            Ok(pd) => pd,
-            Err(e) => {
-                warning!(
-                    "Gatherer::GPU",
+    ) -> Option<std::collections::HashMap<u32, ApiVersion>> {
+        let physical_devices = self
+            .vk_instance
+            .enumerate_physical_devices()
+            .unwrap_or_else(|e| {
+                log::warn!(
                     "Failed to get Vulkan information: No Vulkan capable devices found ({})",
                     e
                 );
                 vec![]
-            }
-        };
+            });
 
         let mut supported_versions = std::collections::HashMap::new();
 
         for device in physical_devices {
             let properties = self.vk_instance.get_physical_device_properties(device);
-            debug!(
-                "Gatherer::GPU",
+            log::debug!(
                 "Found Vulkan device: {:?}",
                 std::ffi::CStr::from_ptr(properties.device_name.as_ptr())
             );
@@ -115,9 +110,9 @@ impl VulkanInfo {
             supported_versions.insert(
                 (vendor_id << 16) | device_id,
                 ApiVersion {
-                    major,
-                    minor,
-                    patch,
+                    major: major as u32,
+                    minor: minor as u32,
+                    patch: Some(patch as u32),
                 },
             );
         }

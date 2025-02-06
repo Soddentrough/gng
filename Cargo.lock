@@ -727,7 +727,7 @@ dependencies = [
  "drm",
  "egl",
  "flate2",
- "gbm",
+ "gbm 0.16.1",
  "glob",
  "lazy_static",
  "libc 0.2.169",
@@ -759,7 +759,20 @@ dependencies = [
  "bitflags",
  "drm",
  "drm-fourcc",
- "gbm-sys",
+ "gbm-sys 0.3.1",
+ "libc 0.2.169",
+]
+
+[[package]]
+name = "gbm"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce852e998d3ca5e4a97014fb31c940dc5ef344ec7d364984525fd11e8a547e6a"
+dependencies = [
+ "bitflags",
+ "drm",
+ "drm-fourcc",
+ "gbm-sys 0.4.0",
  "libc 0.2.169",
 ]
 
@@ -768,6 +781,15 @@ name = "gbm-sys"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a9cc2f64de9fa707b5c6b2d2f10d7a7e49e845018a9f5685891eb40d3bab2538"
+dependencies = [
+ "libc 0.2.169",
+]
+
+[[package]]
+name = "gbm-sys"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c13a5f2acc785d8fb6bf6b7ab6bfb0ef5dad4f4d97e8e70bb8e470722312f76f"
 dependencies = [
  "libc 0.2.169",
 ]
@@ -1200,11 +1222,17 @@ dependencies = [
 name = "magpie-platform-linux"
 version = "1.0.0"
 dependencies = [
+ "anyhow",
  "app-rummage",
  "arrayvec",
+ "ash",
+ "bincode",
  "cargo-util",
  "cc",
+ "drm",
+ "egl",
  "flate2",
+ "gbm 0.18.0",
  "log",
  "magpie-platform",
  "nix",
