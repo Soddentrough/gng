@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 mod memory;
-// mod processes;
+mod processes;
 
 fn cpu_count() -> usize {
     static CPU_COUNT: OnceLock<usize> = OnceLock::new();

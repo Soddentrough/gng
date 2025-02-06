@@ -1,6 +1,6 @@
-/* sys_info_v2/gatherer/src/platform/linux/processes.rs
+/* src/processes/mod.rs
  *
- * Copyright 2024 Romeo Calota
+ * Copyright 2025 Mission Center Developers
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,259 +17,89 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-use std::sync::Arc;
+
+use std::collections::HashMap;
+use std::fmt::Write;
+use std::io::Read;
 use std::time::Instant;
 
-use lazy_static::lazy_static;
+use arrayvec::ArrayString;
+pub use linux_process::ProcessStats;
+use magpie_platform::processes::Process;
 
-use crate::platform::processes::*;
+mod cgroup;
+mod io;
+mod linux_process;
+mod raw_stats;
+mod stat;
+mod statm;
 
-use super::{HZ, MIN_DELTA_REFRESH};
+const MAX_U32_LEN: usize = 10;
 
-lazy_static! {
-    static ref PAGE_SIZE: usize = unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize };
+fn open_cmdline(pid: u32) -> Option<std::fs::File> {
+    const MAX_PATH_LEN: usize = "/proc/".len() + "/cmdline".len() + MAX_U32_LEN;
+
+    let mut path: ArrayString<MAX_PATH_LEN> = ArrayString::new();
+    let _ = write!(path, "/proc/{}/cmdline", pid);
+
+    let cmdline_file = match std::fs::OpenOptions::new().read(true).open(path) {
+        Ok(f) => f,
+        Err(e) => {
+            log::warn!(
+                "Failed to read `cmdline` file for process {}, skipping: {}",
+                pid,
+                e,
+            );
+            return None;
+        }
+    };
+
+    Some(cmdline_file)
 }
 
-const PROC_PID_STAT_TCOMM: usize = 1;
-const PROC_PID_STAT_STATE: usize = 2;
-const PROC_PID_STAT_PPID: usize = 3;
-const PROC_PID_STAT_UTIME: usize = 13;
-const PROC_PID_STAT_STIME: usize = 14;
+fn exe_path(pid: u32) -> ArrayString<20> {
+    const MAX_PATH_LEN: usize = "/proc/".len() + "/exe".len() + MAX_U32_LEN;
 
-#[allow(dead_code)]
-const PROC_PID_STATM_VIRT: usize = 0;
-const PROC_PID_STATM_RES: usize = 1;
+    let mut path: ArrayString<MAX_PATH_LEN> = ArrayString::new();
+    let _ = write!(path, "/proc/{}/exe", pid);
 
-const PROC_PID_IO_READ_BYTES: usize = 4;
-const PROC_PID_IO_WRITE_BYTES: usize = 5;
-
-#[allow(dead_code)]
-const PROC_PID_NET_DEV_RECV_BYTES: usize = 0;
-#[allow(dead_code)]
-const PROC_PID_NET_DEV_SENT_BYTES: usize = 8;
-
-const STALE_DELTA: std::time::Duration = std::time::Duration::from_millis(1000);
-
-#[derive(Debug, Copy, Clone)]
-struct RawStats {
-    pub user_jiffies: u64,
-    pub kernel_jiffies: u64,
-
-    pub disk_read_bytes: u64,
-    pub disk_write_bytes: u64,
-
-    pub net_bytes_sent: u64,
-    pub net_bytes_recv: u64,
-
-    pub timestamp: Instant,
+    path
 }
 
-impl Default for RawStats {
-    fn default() -> Self {
+fn task_path(pid: u32) -> ArrayString<21> {
+    const MAX_PATH_LEN: usize = "/proc/".len() + "/task".len() + MAX_U32_LEN;
+
+    let mut path: ArrayString<MAX_PATH_LEN> = ArrayString::new();
+    let _ = write!(path, "/proc/{}/task", pid);
+
+    path
+}
+
+pub struct ProcessCache {
+    processes: HashMap<u32, Process>,
+    process_stats: HashMap<u32, ProcessStats>,
+}
+
+impl magpie_platform::processes::ProcessCache for ProcessCache {
+    fn new() -> Self
+    where
+        Self: Sized,
+    {
         Self {
-            user_jiffies: 0,
-            kernel_jiffies: 0,
-
-            disk_read_bytes: 0,
-            disk_write_bytes: 0,
-
-            net_bytes_sent: 0,
-            net_bytes_recv: 0,
-
-            timestamp: Instant::now(),
+            processes: HashMap::new(),
+            process_stats: HashMap::new(),
         }
     }
-}
 
-#[derive(Debug, Clone)]
-pub struct LinuxProcess {
-    name: Arc<str>,
-    cmd: Vec<Arc<str>>,
-    exe: Arc<str>,
-    state: ProcessState,
-    pid: u32,
-    parent: u32,
-    // Needs to be pub to be accessible from GPU info
-    pub usage_stats: ProcessUsageStats,
-    task_count: usize,
+    fn refresh(&mut self) {
+        let mut old_processes = std::mem::take(&mut self.processes);
+        let mut old_stats = std::mem::take(&mut self.process_stats);
 
-    pub cgroup: Option<Arc<str>>,
+        let result = &mut self.processes;
+        result.reserve(old_processes.len());
 
-    raw_stats: RawStats,
-}
-
-impl Default for LinuxProcess {
-    fn default() -> Self {
-        Self {
-            name: "".into(),
-            cmd: vec![],
-            exe: "".into(),
-            state: ProcessState::Unknown,
-            pid: 0,
-            parent: 0,
-            usage_stats: Default::default(),
-            task_count: 0,
-            cgroup: None,
-            raw_stats: Default::default(),
-        }
-    }
-}
-
-impl<'a> ProcessExt<'a> for LinuxProcess {
-    type Iter = std::iter::Map<std::slice::Iter<'a, Arc<str>>, fn(&'a Arc<str>) -> &'a str>;
-
-    fn name(&self) -> &str {
-        self.name.as_ref()
-    }
-
-    fn cmd(&'a self) -> Self::Iter {
-        self.cmd.iter().map(|e| e.as_ref())
-    }
-
-    fn exe(&self) -> &str {
-        self.exe.as_ref()
-    }
-
-    fn state(&self) -> ProcessState {
-        self.state
-    }
-
-    fn pid(&self) -> u32 {
-        self.pid
-    }
-
-    fn parent(&self) -> u32 {
-        self.parent
-    }
-
-    fn usage_stats(&self) -> &ProcessUsageStats {
-        &self.usage_stats
-    }
-
-    fn task_count(&self) -> usize {
-        self.task_count
-    }
-}
-
-pub struct LinuxProcesses {
-    pub process_cache: std::collections::HashMap<u32, LinuxProcess>,
-    refresh_timestamp: Instant,
-}
-
-impl LinuxProcesses {
-    pub fn new() -> Self {
-        Default::default()
-    }
-}
-
-impl Default for LinuxProcesses {
-    fn default() -> Self {
-        Self {
-            process_cache: std::collections::HashMap::new(),
-            refresh_timestamp: std::time::Instant::now()
-                - (STALE_DELTA + std::time::Duration::from_millis(1)),
-        }
-    }
-}
-
-impl<'a> ProcessesExt<'a> for LinuxProcesses {
-    type P = LinuxProcess;
-
-    fn refresh_cache(&mut self) {
-        use crate::{critical, debug, warning};
-        use std::io::Read;
-
-        fn parse_stat_file<'a>(data: &'a str, output: &mut [&'a str; 52]) {
-            let mut part_index = 0;
-
-            let mut split = data.split('(').filter(|x| !x.is_empty());
-            output[part_index] = match split.next() {
-                Some(x) => x,
-                None => return,
-            };
-            part_index += 1;
-
-            let mut split = match split.next() {
-                Some(x) => x.split(')').filter(|x| !x.is_empty()),
-                None => return,
-            };
-
-            output[part_index] = match split.next() {
-                Some(x) => x,
-                None => return,
-            };
-            part_index += 1;
-
-            let split = match split.next() {
-                Some(x) => x,
-                None => return,
-            };
-            for entry in split.split_whitespace() {
-                output[part_index] = entry;
-                part_index += 1;
-            }
-        }
-
-        fn parse_statm_file(data: &str, output: &mut [u64; 7]) {
-            let mut part_index = 0;
-
-            for entry in data.split_whitespace() {
-                output[part_index] = entry.trim().parse::<u64>().unwrap_or(0);
-                part_index += 1;
-            }
-        }
-
-        fn parse_io_file(data: &str, output: &mut [u64; 7]) {
-            let mut part_index = 0;
-
-            for entry in data.lines() {
-                let entry = entry.split_whitespace().last().unwrap_or("");
-                output[part_index] = entry.trim().parse::<u64>().unwrap_or(0);
-                part_index += 1;
-            }
-        }
-
-        fn stat_name(stat: &[&str; 52]) -> Arc<str> {
-            stat[PROC_PID_STAT_TCOMM].into()
-        }
-
-        fn stat_state(stat: &[&str; 52]) -> ProcessState {
-            match stat[PROC_PID_STAT_STATE] {
-                "R" => ProcessState::Running,
-                "S" => ProcessState::Sleeping,
-                "D" => ProcessState::SleepingUninterruptible,
-                "Z" => ProcessState::Zombie,
-                "T" => ProcessState::Stopped,
-                "t" => ProcessState::Tracing,
-                "X" | "x" => ProcessState::Dead,
-                "K" => ProcessState::WakeKill,
-                "W" => ProcessState::Waking,
-                "P" => ProcessState::Parked,
-                _ => ProcessState::Unknown,
-            }
-        }
-
-        fn stat_parent_pid(stat: &[&str; 52]) -> u32 {
-            stat[PROC_PID_STAT_PPID].parse::<u32>().unwrap_or(0)
-        }
-
-        fn stat_user_mode_jiffies(stat: &[&str; 52]) -> u64 {
-            stat[PROC_PID_STAT_UTIME].parse::<u64>().unwrap_or(0)
-        }
-
-        fn stat_kernel_mode_jiffies(stat: &[&str; 52]) -> u64 {
-            stat[PROC_PID_STAT_STIME].parse::<u64>().unwrap_or(0)
-        }
-
-        let now = Instant::now();
-        if now.duration_since(self.refresh_timestamp) < MIN_DELTA_REFRESH {
-            return;
-        }
-        self.refresh_timestamp = now;
-
-        let mut previous = std::mem::take(&mut self.process_cache);
-        let result = &mut self.process_cache;
-        result.reserve(previous.len());
+        let result_stats = &mut self.process_stats;
+        result_stats.reserve(old_stats.len());
 
         let mut stat_file_content = String::new();
         stat_file_content.reserve(512);
@@ -277,49 +107,35 @@ impl<'a> ProcessesExt<'a> for LinuxProcesses {
         let mut read_buffer = String::new();
         read_buffer.reserve(512);
 
+        let now = Instant::now();
+
         let proc = match std::fs::read_dir("/proc") {
             Ok(proc) => proc,
             Err(e) => {
-                critical!(
-                    "Gatherer::Processes",
-                    "Failed to read /proc directory: {}",
-                    e
-                );
+                log::warn!("Failed to read /proc directory: {}", e);
                 return;
             }
         };
+
+        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+
         let proc_entries = proc
             .filter_map(|e| e.ok())
             .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false));
         for entry in proc_entries {
-            let pid = match entry.file_name().to_string_lossy().parse::<u32>() {
-                Ok(pid) => pid,
-                Err(_) => continue,
+            let pid = match entry.file_name().to_string_lossy().parse::<u32>().ok() {
+                Some(pid) => pid,
+                _ => continue,
             };
 
-            let entry_path = entry.path();
-
-            let mut stat_file = match std::fs::OpenOptions::new()
-                .read(true)
-                .open(entry_path.join("stat"))
-            {
-                Ok(f) => f,
-                Err(e) => {
-                    critical!(
-                        "Gatherer::Processes",
-                        "Failed to read `stat` file for process {}, skipping: {}",
-                        pid,
-                        e,
-                    );
-                    continue;
-                }
+            let Some(mut stat_file) = stat::open(pid) else {
+                continue;
             };
             stat_file_content.clear();
             match stat_file.read_to_string(&mut stat_file_content) {
                 Ok(sfc) => {
                     if sfc == 0 {
-                        critical!(
-                            "Gatherer::Processes",
+                        log::warn!(
                             "Failed to read stat information for process {}, skipping",
                             pid
                         );
@@ -327,8 +143,7 @@ impl<'a> ProcessesExt<'a> for LinuxProcesses {
                     }
                 }
                 Err(e) => {
-                    critical!(
-                        "Gatherer::Processes",
+                    log::warn!(
                         "Failed to read stat information for process {}, skipping: {}",
                         pid,
                         e,
@@ -336,205 +151,155 @@ impl<'a> ProcessesExt<'a> for LinuxProcesses {
                     continue;
                 }
             };
-            let mut stat_parsed = [""; 52];
-            parse_stat_file(&stat_file_content, &mut stat_parsed);
-
-            let utime = stat_user_mode_jiffies(&stat_parsed);
-            let stime = stat_kernel_mode_jiffies(&stat_parsed);
-
-            let mut io_parsed = [0; 7];
-            match std::fs::OpenOptions::new()
-                .read(true)
-                .open(entry_path.join("io"))
-            {
-                Ok(mut f) => {
-                    read_buffer.clear();
-                    match f.read_to_string(&mut read_buffer) {
-                        Ok(_) => {
-                            parse_io_file(&read_buffer, &mut io_parsed);
-                        }
-                        _ => {}
-                    }
-                }
-                Err(e) => {
-                    debug!(
-                        "Gatherer::Processes",
-                        "Failed to read `io` file for process {}: {}", pid, e,
-                    );
-                }
+            let Some(stat_parsed) = stat::parse_stat_file(&stat_file_content) else {
+                log::warn!(
+                    "Failed to parse stat information for process {}, skipping",
+                    pid
+                );
+                continue;
             };
+
+            let utime = stat::user_mode_jiffies(&stat_parsed);
+            let stime = stat::kernel_mode_jiffies(&stat_parsed);
+
+            let io_parsed = io::open(pid)
+                .map(|mut io_file| {
+                    read_buffer.clear();
+                    match io_file.read_to_string(&mut read_buffer) {
+                        Ok(rb) => {
+                            if rb == 0 {
+                                log::debug!("Failed to read io information for process {}", pid);
+                                [0; 7]
+                            } else {
+                                io::parse_io_file(&read_buffer)
+                            }
+                        }
+                        Err(e) => {
+                            log::debug!("Failed to read io information for process {}: {}", pid, e);
+                            [0; 7]
+                        }
+                    }
+                })
+                .unwrap_or([0; 7]);
 
             let total_net_sent = 0_u64;
             let total_net_recv = 0_u64;
 
-            let mut process = match previous.remove(&pid) {
-                None => LinuxProcess::default(),
+            let (mut process, mut stats) = match old_processes.remove(&pid) {
+                None => (Process::default(), ProcessStats::default()),
                 Some(mut process) => {
-                    let delta_time = now - process.raw_stats.timestamp;
+                    let stats = unsafe { old_stats.remove(&pid).unwrap_unchecked() };
+                    let delta_time = now - stats.raw_stats.timestamp;
 
-                    let prev_utime = process.raw_stats.user_jiffies;
-                    let prev_stime = process.raw_stats.kernel_jiffies;
+                    let prev_utime = stats.raw_stats.user_jiffies;
+                    let prev_stime = stats.raw_stats.kernel_jiffies;
 
-                    let delta_utime =
-                        ((utime.saturating_sub(prev_utime) as f32) * 1000.) / *HZ as f32;
-                    let delta_stime =
-                        ((stime.saturating_sub(prev_stime) as f32) * 1000.) / *HZ as f32;
+                    let delta_utime = ((utime.saturating_sub(prev_utime) as f32) * 1000.)
+                        / crate::sys_hz() as f32;
+                    let delta_stime = ((stime.saturating_sub(prev_stime) as f32) * 1000.)
+                        / crate::sys_hz() as f32;
 
                     process.usage_stats.cpu_usage =
                         (((delta_utime + delta_stime) / delta_time.as_millis() as f32) * 100.)
-                            .min((*super::CPU_COUNT as f32) * 100.);
+                            .min((crate::cpu_count() as f32) * 100.);
 
-                    let prev_read_bytes = process.raw_stats.disk_read_bytes;
-                    let prev_write_bytes = process.raw_stats.disk_write_bytes;
+                    let prev_read_bytes = stats.raw_stats.disk_read_bytes;
+                    let prev_write_bytes = stats.raw_stats.disk_write_bytes;
 
-                    let read_speed =
-                        io_parsed[PROC_PID_IO_READ_BYTES].saturating_sub(prev_read_bytes) as f32
-                            / delta_time.as_secs_f32();
-                    let write_speed =
-                        io_parsed[PROC_PID_IO_WRITE_BYTES].saturating_sub(prev_write_bytes) as f32
-                            / delta_time.as_secs_f32();
+                    let read_speed = io::read_bytes(&io_parsed).saturating_sub(prev_read_bytes)
+                        as f32
+                        / delta_time.as_secs_f32();
+                    let write_speed = io::write_bytes(&io_parsed).saturating_sub(prev_write_bytes)
+                        as f32
+                        / delta_time.as_secs_f32();
                     process.usage_stats.disk_usage = (read_speed + write_speed) / 2.;
 
-                    process
+                    process.children.clear();
+
+                    (process, stats)
                 }
             };
 
-            let cmd = match std::fs::OpenOptions::new()
-                .read(true)
-                .open(entry_path.join("cmdline"))
-            {
-                Ok(mut f) => {
-                    read_buffer.clear();
-                    match f.read_to_string(&mut read_buffer) {
-                        Ok(_) => read_buffer
-                            .split('\0')
-                            .map(|s| s.trim())
-                            .filter(|s| !s.is_empty())
-                            .map(|s| Arc::<str>::from(s))
-                            .collect::<Vec<_>>(),
-                        Err(e) => {
-                            warning!(
-                                "Gatherer::Processes",
-                                "Failed to parse commandline for {}: {}",
-                                pid,
-                                e
-                            );
-                            vec![]
-                        }
-                    }
-                }
-                Err(e) => {
-                    warning!(
-                        "Gatherer::Processes",
-                        "Failed to read `cmdline` file for process {}: {}",
-                        pid,
-                        e,
-                    );
-                    vec![]
-                }
-            };
-
-            let output = entry_path.join("exe").read_link();
-            let exe = output
-                .map(|p| p.as_os_str().to_string_lossy().into())
-                .unwrap_or("".into());
-
-            let mut statm_parsed = [0; 7];
-            match std::fs::OpenOptions::new()
-                .read(true)
-                .open(entry_path.join("statm"))
-            {
-                Ok(mut f) => {
-                    read_buffer.clear();
-                    match f.read_to_string(&mut read_buffer) {
-                        Ok(_) => {
-                            parse_statm_file(&read_buffer, &mut statm_parsed);
-                        }
-                        Err(e) => {
-                            warning!(
-                                "Gatherer::Processes",
-                                "Failed to read memory information for {}: {}",
-                                pid,
-                                e
-                            );
-                        }
-                    };
-                }
-                Err(e) => {
-                    warning!(
-                        "Gatherer::Processes",
-                        "Failed to read `statm` file for process {}: {}",
-                        pid,
-                        e,
-                    );
-                }
-            };
-
-            let cgroup = match std::fs::OpenOptions::new()
-                .read(true)
-                .open(entry_path.join("cgroup"))
-            {
-                Ok(mut f) => {
-                    read_buffer.clear();
-                    match f.read_to_string(&mut read_buffer) {
-                        Ok(bytes_read) => {
-                            if bytes_read == 0 {
-                                warning!(
-                                    "Gatherer::Processes",
-                                    "Failed to read cgroup information for process {}: No cgroup associated with process",
-                                    pid
-                                );
-                                None
-                            } else {
-                                let mut cgroup = None;
-
-                                let cfc = read_buffer
-                                    .trim()
-                                    .split(':')
-                                    .nth(2)
-                                    .unwrap_or("/")
-                                    .trim_start_matches('/')
-                                    .trim_end_matches(&format!("/{}", pid));
-
-                                let cgroup_path = std::path::Path::new("/sys/fs/cgroup").join(cfc);
-                                if !cfc.is_empty() && cgroup_path.exists() && cgroup_path.is_dir() {
-                                    let app_scope = cfc.split('/').last().unwrap_or("");
-                                    if (app_scope.starts_with("app")
-                                        || app_scope.starts_with("snap"))
-                                        && app_scope.ends_with(".scope")
-                                    {
-                                        cgroup = Some(cgroup_path.to_string_lossy().into());
-                                    }
-                                }
-
-                                cgroup
-                            }
-                        }
-                        Err(e) => {
-                            warning!(
-                                "Gatherer::Processes",
-                                "Failed to read cgroup information for process {}: {}",
-                                pid,
-                                e
-                            );
+            read_buffer.clear();
+            let cmd = open_cmdline(pid)
+                .and_then(|mut f| {
+                    match f
+                        .read_to_string(&mut read_buffer)
+                        .ok()
+                        .map(|_| &read_buffer)
+                    {
+                        Some(cmd) => Some(
+                            cmd.split('\0')
+                                .map(|s| s.trim())
+                                .filter(|s| !s.is_empty())
+                                .map(|s| s.to_string())
+                                .collect::<Vec<_>>(),
+                        ),
+                        None => {
+                            log::warn!("Failed to read `cmdline` for process {}", pid);
                             None
                         }
                     }
-                }
-                Err(e) => {
-                    warning!(
-                        "Gatherer::Processes",
-                        "Failed to read `cgroup` file for process {}: {}",
-                        pid,
-                        e,
-                    );
-                    None
-                }
-            };
+                })
+                .unwrap_or(vec![]);
 
-            let mut task_count = 0_usize;
-            match std::fs::read_dir(entry_path.join("task")) {
+            let exe = std::path::Path::new(exe_path(pid).as_str())
+                .read_link()
+                .map(|p| p.as_os_str().to_string_lossy().to_string())
+                .unwrap_or("".to_owned());
+
+            let statm_parsed = statm::open(pid)
+                .map(|mut statm_file| {
+                    read_buffer.clear();
+                    match statm_file.read_to_string(&mut read_buffer) {
+                        Ok(rb) => {
+                            if rb == 0 {
+                                log::warn!(
+                                    "Failed to read 'statm' information for process {}",
+                                    pid
+                                );
+                                [0; 7]
+                            } else {
+                                statm::parse_statm_file(&read_buffer)
+                            }
+                        }
+                        Err(e) => {
+                            log::warn!(
+                                "Failed to read 'statm' information for process {}: {}",
+                                pid,
+                                e
+                            );
+                            [0; 7]
+                        }
+                    }
+                })
+                .unwrap_or([0; 7]);
+
+            let cgroup = cgroup::open(pid).and_then(|mut cgroup_file| {
+                read_buffer.clear();
+                match cgroup_file.read_to_string(&mut read_buffer) {
+                    Ok(rb) => {
+                        if rb == 0 {
+                            log::warn!("Failed to read `cgroup` information for process {}", pid);
+                            None
+                        } else {
+                            cgroup::parse_for(pid, &read_buffer)
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!(
+                            "Failed to read `cgroup` information for process {}: {}",
+                            pid,
+                            e
+                        );
+                        None
+                    }
+                }
+            });
+
+            let task_count = match std::fs::read_dir(task_path(pid).as_str()) {
                 Ok(tasks) => {
+                    let mut task_count = 0u64;
                     for task in tasks.filter_map(|t| t.ok()) {
                         match task.file_name().to_string_lossy().parse::<u32>() {
                             Err(_) => continue,
@@ -542,86 +307,59 @@ impl<'a> ProcessesExt<'a> for LinuxProcesses {
                         };
                         task_count += 1;
                     }
+                    task_count
                 }
                 Err(e) => {
-                    warning!(
-                        "Gatherer::Processes",
-                        "Gatherer: Failed to read task directory for process {}: {}",
-                        pid,
-                        e
-                    );
+                    log::debug!("Failed to read task directory for process {pid}: {e}");
+                    1
+                }
+            };
+
+            process.pid = pid;
+            process.name = stat::name(&stat_parsed).to_string();
+            process.cmd = cmd;
+            process.exe = exe;
+            process.state = stat::state(&stat_parsed) as _;
+            process.parent = stat::parent_pid(&stat_parsed);
+            process.usage_stats.gpu_usage = 0.;
+            process.usage_stats.gpu_memory_usage = 0.;
+            process.usage_stats.memory_usage =
+                (statm::resident(&statm_parsed) * crate::sys_page_size() as u64) as f32;
+            process.task_count = task_count;
+            stats.raw_stats.user_jiffies = utime;
+            stats.raw_stats.kernel_jiffies = stime;
+            stats.raw_stats.disk_read_bytes = io::read_bytes(&io_parsed);
+            stats.raw_stats.disk_write_bytes = io::write_bytes(&io_parsed);
+            stats.raw_stats.net_bytes_sent = total_net_sent;
+            stats.raw_stats.net_bytes_recv = total_net_recv;
+            stats.raw_stats.timestamp = now;
+            stats.cgroup = cgroup;
+
+            match children.get_mut(&process.parent) {
+                Some(children) => children.push(pid),
+                None => {
+                    children.insert(process.parent, vec![pid]);
                 }
             }
 
-            process.pid = pid;
-            process.name = stat_name(&stat_parsed);
-            process.cmd = cmd;
-            process.exe = exe;
-            process.state = stat_state(&stat_parsed);
-            process.parent = stat_parent_pid(&stat_parsed);
-            process.usage_stats.memory_usage =
-                (statm_parsed[PROC_PID_STATM_RES] * (*PAGE_SIZE) as u64) as f32;
-            process.task_count = task_count;
-            process.raw_stats.user_jiffies = utime;
-            process.raw_stats.kernel_jiffies = stime;
-            process.raw_stats.disk_read_bytes = io_parsed[PROC_PID_IO_READ_BYTES];
-            process.raw_stats.disk_write_bytes = io_parsed[PROC_PID_IO_WRITE_BYTES];
-            process.raw_stats.net_bytes_sent = total_net_sent;
-            process.raw_stats.net_bytes_recv = total_net_recv;
-            process.raw_stats.timestamp = now;
-            process.cgroup = cgroup;
-
             result.insert(pid, process);
+            result_stats.insert(pid, stats);
         }
 
-        self.refresh_timestamp = Instant::now();
-    }
+        // Prune processes that don't have a parent (init and kernel processes)
+        children.remove(&0);
 
-    fn process_list(&'a self) -> &'a std::collections::HashMap<u32, LinuxProcess> {
-        &self.process_cache
-    }
-
-    fn process_list_mut(&mut self) -> &mut std::collections::HashMap<u32, LinuxProcess> {
-        &mut self.process_cache
-    }
-
-    fn terminate_process(&self, pid: u32) {
-        use libc::*;
-
-        unsafe {
-            kill(pid as pid_t, SIGTERM);
+        for (parent, children) in children.drain() {
+            // SAFETY: parent is always a valid pid
+            if let Some(parent) = result.get_mut(&parent) {
+                parent.children = children;
+            }
         }
+
+        log::debug!("PERF: Refreshed process information in {:?}", now.elapsed());
     }
 
-    fn kill_process(&self, pid: u32) {
-        use libc::*;
-
-        unsafe {
-            kill(pid as pid_t, SIGKILL);
-        }
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use crate::platform::ProcessesExt;
-
-    use super::*;
-
-    #[test]
-    fn test_refresh_cache() {
-        let mut p = LinuxProcesses::new();
-        assert!(p.process_cache.is_empty());
-
-        p.refresh_cache();
-        assert!(!p.process_cache.is_empty());
-
-        let sample = p
-            .process_cache
-            .iter()
-            .filter(|(_pid, proc)| proc.raw_stats.user_jiffies > 0)
-            .map(|p| p.1)
-            .take(10);
-        dbg!(&sample);
+    fn cached_entries(&self) -> &HashMap<u32, Process> {
+        &self.processes
     }
 }
