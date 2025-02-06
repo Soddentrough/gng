@@ -1,9 +1,26 @@
-use std::{num::NonZeroU32, sync::Arc};
+/* src/services/systemd/service.rs
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
-use dbus::{
-    arg::{Arg, ArgType, Get, Iter, RefArg},
-    Signature,
-};
+use zbus::proxy::MethodFlags;
+use zbus::zvariant::{Array, DynamicTuple, OwnedObjectPath, Signature};
+use zbus::Proxy;
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum LoadState {
@@ -12,6 +29,18 @@ pub enum LoadState {
     Masked,
     NotFound,
     Unknown,
+}
+
+impl<'a> From<&'a str> for LoadState {
+    fn from(value: &'a str) -> Self {
+        match value {
+            "loaded" => LoadState::Loaded,
+            "error" => LoadState::Error,
+            "masked" => LoadState::Masked,
+            "not-found" => LoadState::NotFound,
+            _ => LoadState::Unknown,
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
@@ -25,527 +54,106 @@ pub enum ActiveState {
     Unknown,
 }
 
-#[derive(Debug, Clone)]
-pub struct Properties {
-    pub enabled: bool,
-    pub pid: u32,
-    pub user: Arc<str>,
-    pub uid: u32,
-    pub group: Arc<str>,
-    pub gid: u32,
-}
-
-impl Default for Properties {
-    fn default() -> Self {
-        let empty_str: Arc<str> = Arc::from("");
-        Self {
-            enabled: false,
-            pid: 0,
-            user: empty_str.clone(),
-            uid: 0,
-            group: empty_str.clone(),
-            gid: 0,
+impl<'a> From<&'a str> for ActiveState {
+    fn from(value: &'a str) -> Self {
+        match value {
+            "active" => ActiveState::Active,
+            "reloading" => ActiveState::Reloading,
+            "inactive" => ActiveState::Inactive,
+            "failed" => ActiveState::Failed,
+            "activating" => ActiveState::Activating,
+            "deactivating" => ActiveState::Deactivating,
+            _ => ActiveState::Unknown,
         }
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct Service {
-    pub name: Arc<str>,
-    pub description: Arc<str>,
-    pub load_state: LoadState,
-    pub active_state: ActiveState,
-    pub sub_state: Arc<str>,
-    pub following: Arc<str>,
-    pub unit_path: Arc<str>,
-    pub job_id: Option<u32>,
-    pub job_type: Arc<str>,
-    pub job_path: Arc<str>,
-
-    pub properties: Properties,
+pub async fn start(
+    proxy: &Proxy<'static>,
+    name: String,
+    mode: &str,
+) -> zbus::Result<Option<OwnedObjectPath>> {
+    let reply = proxy
+        .call_with_flags(
+            "StartUnit",
+            MethodFlags::AllowInteractiveAuth.into(),
+            &DynamicTuple((name, mode)),
+        )
+        .await?;
+    Ok(reply)
 }
 
-impl Default for Service {
-    fn default() -> Self {
-        let empty_str: Arc<str> = Arc::from("");
-        Self {
-            name: empty_str.clone(),
-            description: empty_str.clone(),
-            load_state: LoadState::Unknown,
-            active_state: ActiveState::Unknown,
-            sub_state: empty_str.clone(),
-            following: empty_str.clone(),
-            unit_path: empty_str.clone(),
-            job_id: None,
-            job_type: empty_str.clone(),
-            job_path: empty_str.clone(),
-
-            properties: Properties::default(),
-        }
-    }
+pub async fn stop(
+    proxy: &Proxy<'static>,
+    name: String,
+    mode: &str,
+) -> zbus::Result<Option<OwnedObjectPath>> {
+    let reply = proxy
+        .call_with_flags(
+            "StopUnit",
+            MethodFlags::AllowInteractiveAuth.into(),
+            &DynamicTuple((name, mode)),
+        )
+        .await?;
+    Ok(reply)
 }
 
-impl Service {
-    #[inline]
-    pub fn name(&self) -> &str {
-        self.name.as_ref()
-    }
-
-    #[inline]
-    pub fn description(&self) -> &str {
-        self.description.as_ref()
-    }
-
-    #[inline]
-    pub fn enabled(&self) -> bool {
-        self.properties.enabled
-    }
-
-    #[inline]
-    pub fn running(&self) -> bool {
-        self.active_state == ActiveState::Active
-    }
-
-    #[inline]
-    pub fn failed(&self) -> bool {
-        self.active_state == ActiveState::Failed
-    }
-
-    #[inline]
-    pub fn pid(&self) -> Option<NonZeroU32> {
-        match self.properties.pid {
-            0 => None,
-            _ => NonZeroU32::new(self.properties.pid),
-        }
-    }
-
-    #[inline]
-    pub fn user(&self) -> Option<&str> {
-        match self.properties.user.as_ref() {
-            "" => None,
-            _ => Some(self.properties.user.as_ref()),
-        }
-    }
-
-    #[inline]
-    pub fn group(&self) -> Option<&str> {
-        match self.properties.group.as_ref() {
-            "" => None,
-            _ => Some(self.properties.group.as_ref()),
-        }
-    }
+pub async fn restart(
+    proxy: &Proxy<'static>,
+    name: String,
+    mode: &str,
+) -> zbus::Result<Option<OwnedObjectPath>> {
+    let reply = proxy
+        .call_with_flags(
+            "RestartUnit",
+            MethodFlags::AllowInteractiveAuth.into(),
+            &DynamicTuple((name, mode)),
+        )
+        .await?;
+    Ok(reply)
 }
 
-pub struct ServiceVec(pub Vec<Service>);
+pub async fn enable(
+    proxy: &Proxy<'static>,
+    name: String,
+) -> zbus::Result<Option<(bool, Vec<(String, String, String)>)>> {
+    let mut files = Array::new(&Signature::Str);
+    files.append(name.into())?;
 
-impl From<ServiceVec> for Vec<Service> {
-    fn from(v: ServiceVec) -> Self {
-        v.0
-    }
+    let reply = proxy
+        .call_with_flags(
+            "EnableUnitFiles",
+            MethodFlags::AllowInteractiveAuth.into(),
+            &DynamicTuple((files, false, true)),
+        )
+        .await?;
+    Ok(reply)
 }
 
-impl Arg for ServiceVec {
-    const ARG_TYPE: ArgType = ArgType::Struct;
+pub async fn disable(
+    proxy: &Proxy<'static>,
+    name: String,
+) -> zbus::Result<Option<Vec<(String, String, String)>>> {
+    let mut files = Array::new(&Signature::Str);
+    files.append(name.into())?;
 
-    fn signature() -> Signature<'static> {
-        Signature::from("a(ssssssouso)")
-    }
+    let reply = proxy
+        .call_with_flags(
+            "DisableUnitFiles",
+            MethodFlags::AllowInteractiveAuth.into(),
+            &DynamicTuple((files, false)),
+        )
+        .await?;
+    Ok(reply)
 }
 
-impl<'a> Get<'a> for ServiceVec {
-    fn get(i: &mut Iter<'a>) -> Option<Self> {
-        use crate::critical;
-
-        let mut result = vec![];
-
-        match Iterator::next(i) {
-            None => {
-                critical!(
-                    "Gatherer::SystemDServices",
-                    "Failed to get Vec<SystemD Unit>: Expected '0: ARRAY', got None",
-                );
-                return None;
-            }
-            Some(arg) => match arg.as_iter() {
-                None => {
-                    critical!(
-                        "Gatherer::SystemDServices",
-                        "Failed to get Vec<SystemD Unit>: Expected '0: ARRAY', got {:?}",
-                        arg.arg_type(),
-                    );
-                    return None;
-                }
-                Some(arr) => {
-                    for i in arr {
-                        let mut this = Service::default();
-
-                        let mut i = match i.as_iter() {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '0: STRUCT', got None",
-                                );
-                                continue;
-                            }
-                            Some(i) => i,
-                        };
-                        let unit = i.as_mut();
-
-                        this.name = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '0: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '0: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(n) => {
-                                    if !n.ends_with(".service") {
-                                        continue;
-                                    }
-
-                                    Arc::from(n)
-                                }
-                            },
-                        };
-
-                        this.description = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '1: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '1: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(d) => Arc::<str>::from(d),
-                            },
-                        };
-
-                        this.load_state = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '2: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '2: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(ls) => match ls {
-                                    "loaded" => LoadState::Loaded,
-                                    "error" => LoadState::Error,
-                                    "masked" => LoadState::Masked,
-                                    "not-found" => LoadState::NotFound,
-                                    _ => LoadState::Unknown,
-                                },
-                            },
-                        };
-
-                        this.active_state = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '3: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '3: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(a) => match a {
-                                    "active" => ActiveState::Active,
-                                    "reloading" => ActiveState::Reloading,
-                                    "inactive" => ActiveState::Inactive,
-                                    "failed" => ActiveState::Failed,
-                                    "activating" => ActiveState::Activating,
-                                    "deactivating" => ActiveState::Deactivating,
-                                    _ => ActiveState::Unknown,
-                                },
-                            },
-                        };
-
-                        this.sub_state = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '4: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '4: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(ss) => Arc::from(ss),
-                            },
-                        };
-
-                        this.following = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '5: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '5: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(f) => Arc::from(f),
-                            },
-                        };
-
-                        this.unit_path = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '6: o', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '6: o', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(up) => Arc::from(up),
-                            },
-                        };
-
-                        this.job_id = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '7: u', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_u64() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '7: u', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(ji) => match ji {
-                                    0 => None,
-                                    ji => Some(ji as u32),
-                                },
-                            },
-                        };
-
-                        this.job_type = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '8: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '8: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(jt) => Arc::from(jt),
-                            },
-                        };
-
-                        this.job_path = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '9: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '9: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(jp) => Arc::from(jp),
-                            },
-                        };
-
-                        result.push(this);
-                    }
-                }
-            },
-        }
-
-        Some(ServiceVec(result))
-    }
-}
-
-#[derive(Debug)]
-pub struct ServiceFilesVec {
-    pub val: Vec<(String, String)>
-}
-
-impl From<ServiceFilesVec> for Vec<(String, String)> {
-    fn from(v: ServiceFilesVec) -> Self {
-        v.val
-    }
-}
-
-impl Arg for ServiceFilesVec {
-    const ARG_TYPE: ArgType = ArgType::Struct;
-
-    fn signature() -> Signature<'static> {
-        Signature::from("a(ss)")
-    }
-}
-
-impl<'a> Get<'a> for ServiceFilesVec {
-    fn get(i: &mut Iter<'a>) -> Option<Self> {
-        use crate::critical;
-
-        let mut result = vec![];
-
-        match Iterator::next(i) {
-            None => {
-                critical!(
-                    "Gatherer::SystemDServices",
-                    "Failed to get Vec<SystemD Unit>: Expected '0: ARRAY', got None",
-                );
-                return None;
-            }
-            Some(arg) => match arg.as_iter() {
-                None => {
-                    critical!(
-                        "Gatherer::SystemDServices",
-                        "Failed to get Vec<SystemD Unit>: Expected '0: ARRAY', got {:?}",
-                        arg.arg_type(),
-                    );
-                    return None;
-                }
-                Some(arr) => {
-                    for i in arr {
-                        let mut i = match i.as_iter() {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '0: STRUCT', got None",
-                                );
-                                continue;
-                            }
-                            Some(i) => i,
-                        };
-                        let unit = i.as_mut();
-
-                        let service = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '0: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '0: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(n) => {
-                                    if !n.ends_with(".service") {
-                                        continue;
-                                    }
-
-                                    String::from(n)
-                                }
-                            },
-                        };
-
-                        let status = match Iterator::next(unit) {
-                            None => {
-                                critical!(
-                                    "Gatherer::SystemDServices",
-                                    "Failed to get SystemD Unit: Expected '1: s', got None",
-                                );
-                                continue;
-                            }
-                            Some(arg) => match arg.as_str() {
-                                None => {
-                                    critical!(
-                                        "Gatherer::SystemDServices",
-                                        "Failed to get SystemD Unit: Expected '1: s', got {:?}",
-                                        arg.arg_type(),
-                                    );
-                                    continue;
-                                }
-                                Some(d) => String::from(d),
-                            },
-                        };
-
-                        result.push((service, status));
-                    }
-                }
-            },
-        }
-
-        Some(ServiceFilesVec {
-            val: result
-        })
-    }
+pub async fn reload(proxy: &Proxy<'static>) -> zbus::Result<Option<()>> {
+    let reply = proxy
+        .call_with_flags(
+            "Reload",
+            MethodFlags::AllowInteractiveAuth.into(),
+            &DynamicTuple(()),
+        )
+        .await?;
+    Ok(reply)
 }

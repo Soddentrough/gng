@@ -1,17 +1,39 @@
+/* src/services/openrc/mod.rs
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fs::OpenOptions;
-use std::sync::Arc;
+use std::sync::OnceLock;
 
+use libloading::Library;
 use thiserror::Error;
 
-pub use controller::Controller;
-pub use service::*;
+use magpie_platform::services::Service;
+
+pub use manager::ServiceManager;
+use service::State;
 use string_list::RC_STRINGLIST;
 
-use crate::warning;
-
-mod controller;
+mod manager;
 mod service;
 mod string_list;
 
@@ -26,6 +48,8 @@ type FnRCStringListFree = unsafe extern "C" fn(*mut RC_STRINGLIST);
 
 #[derive(Debug, Error)]
 pub enum OpenRCError {
+    #[error("Library not found")]
+    LibraryNotFound,
     #[error("LibLoading error: {0}")]
     LibLoadingError(#[from] libloading::Error),
     #[error("Missing runlevels")]
@@ -35,10 +59,10 @@ pub enum OpenRCError {
     #[error("IO error: {0}")]
     IoError(#[from] std::io::Error),
     #[error("Command execution error: {0}. Exited with status code {1}")]
-    CommandExecutionError(Arc<str>, i32),
+    CommandExecutionError(String, i32),
 }
 
-pub struct ServiceManager {
+pub struct OpenRC {
     fn_rc_runlevel_list: libloading::Symbol<'static, FnRcRunLevelList>,
     fn_rc_services_in_runlevel: libloading::Symbol<'static, FnRcServicesInRunlevel>,
     fn_rc_service_state: libloading::Symbol<'static, FnRcServiceState>,
@@ -48,9 +72,20 @@ pub struct ServiceManager {
     fn_rc_string_list_free: libloading::Symbol<'static, FnRCStringListFree>,
 }
 
-impl ServiceManager {
+fn rc_lib() -> Option<&'static Library> {
+    static RC_LIB: OnceLock<Option<Library>> = OnceLock::new();
+
+    RC_LIB
+        .get_or_init(|| unsafe { Library::new("librc.so.1") }.ok())
+        .as_ref()
+}
+
+impl OpenRC {
     pub fn new() -> Result<Self, OpenRCError> {
-        let handle = Box::leak(Box::new(unsafe { libloading::Library::new("librc.so.1")? }));
+        let handle = match rc_lib() {
+            Some(l) => l,
+            None => return Err(OpenRCError::LibraryNotFound),
+        };
 
         let fn_rc_runlevel_list = unsafe { handle.get::<FnRcRunLevelList>(b"rc_runlevel_list\0")? };
 
@@ -79,23 +114,15 @@ impl ServiceManager {
         })
     }
 
-    pub fn controller(&self) -> Controller {
-        Controller
-    }
-
     pub fn list_services(&self) -> Result<Vec<Service>, OpenRCError> {
         let runlevels = unsafe { (self.fn_rc_runlevel_list)() };
         if runlevels.is_null() {
-            warning!(
-                "Gatherer::OpenRC",
-                "Empty runlevel list returned from OpenRC."
-            );
+            log::warn!("Empty runlevel list returned from OpenRC");
             return Err(OpenRCError::MissingRunLevels);
         }
 
         let mut result = HashMap::new();
 
-        let empty_string = Arc::<str>::from("");
         let mut buffer = String::new();
 
         let runlevel_list = unsafe { &*runlevels };
@@ -103,15 +130,10 @@ impl ServiceManager {
         while !current_rl.is_null() {
             let rl_rc_string = unsafe { &*current_rl };
             let rl_name = unsafe { CStr::from_ptr(rl_rc_string.value) }.to_string_lossy();
-            let rl_name = Arc::<str>::from(rl_name.as_ref());
 
             let services_names = unsafe { (self.fn_rc_services_in_runlevel)(rl_rc_string.value) };
             if services_names.is_null() {
-                warning!(
-                    "Gatherer::OpenRC",
-                    "Empty service list returned for runlevel '{}'.",
-                    rl_name.as_ref()
-                );
+                log::warn!("Empty service list returned for runlevel '{}'.", rl_name);
                 continue;
             }
 
@@ -124,14 +146,13 @@ impl ServiceManager {
                 let description_cstr =
                     unsafe { (self.fn_rc_service_description)(rc_string.value, std::ptr::null()) };
                 let description = if !description_cstr.is_null() {
-                    let description =
-                        Arc::from(unsafe { CStr::from_ptr(description_cstr) }.to_string_lossy());
+                    let description = unsafe { CStr::from_ptr(description_cstr) }.to_string_lossy();
                     unsafe {
                         libc::free(description_cstr as *mut libc::c_void);
                     }
                     description
                 } else {
-                    empty_string.clone()
+                    Cow::<str>::from("")
                 };
 
                 let state = unsafe { (self.fn_rc_service_state)(rc_string.value) };
@@ -172,15 +193,23 @@ impl ServiceManager {
                     0
                 };
 
-                let service_name = Arc::<str>::from(service_name.to_string_lossy().as_ref());
+                let service_name = service_name.to_string_lossy();
+                let state: State = unsafe { std::mem::transmute(state & 0xFF) };
                 result.insert(
-                    service_name.clone(),
+                    service_name.to_string(),
                     Service {
-                        name: service_name,
-                        description,
-                        runlevel: rl_name.clone(),
-                        state: unsafe { std::mem::transmute(state & 0xFF) },
-                        pid,
+                        id: service_name.to_string(),
+                        description: if description.is_empty() {
+                            None
+                        } else {
+                            Some(description.to_string())
+                        },
+                        enabled: !rl_name.is_empty(),
+                        running: state == State::RcServiceStarted,
+                        failed: state == State::RcServiceFailed,
+                        pid: if pid == 0 { None } else { Some(pid) },
+                        user: Some("root".to_owned()),
+                        group: Some("root".to_owned()),
                     },
                 );
 
@@ -205,14 +234,13 @@ impl ServiceManager {
                 let description_cstr =
                     unsafe { (self.fn_rc_service_description)(rc_string.value, std::ptr::null()) };
                 let description = if !description_cstr.is_null() {
-                    let description =
-                        Arc::from(unsafe { CStr::from_ptr(description_cstr) }.to_string_lossy());
+                    let description = unsafe { CStr::from_ptr(description_cstr) }.to_string_lossy();
                     unsafe {
                         libc::free(description_cstr as *mut libc::c_void);
                     }
                     description
                 } else {
-                    empty_string.clone()
+                    Cow::<str>::from("")
                 };
 
                 let state = unsafe { (self.fn_rc_service_state)(rc_string.value) };
@@ -253,16 +281,24 @@ impl ServiceManager {
                     0
                 };
 
-                let service_name = Arc::<str>::from(service_name.to_string_lossy().as_ref());
-                if !result.contains_key(&service_name) {
+                let service_name = service_name.to_string_lossy();
+                let state: State = unsafe { std::mem::transmute(state & 0xFF) };
+                if !result.contains_key(service_name.as_ref()) {
                     result.insert(
-                        service_name.clone(),
+                        service_name.to_string(),
                         Service {
-                            name: service_name,
-                            description,
-                            runlevel: empty_string.clone(),
-                            state: unsafe { std::mem::transmute(state & 0xFF) },
-                            pid,
+                            id: service_name.to_string(),
+                            description: if description.is_empty() {
+                                None
+                            } else {
+                                Some(description.to_string())
+                            },
+                            enabled: false,
+                            running: state == State::RcServiceStarted,
+                            failed: state == State::RcServiceFailed,
+                            pid: if pid == 0 { None } else { Some(pid) },
+                            user: Some("root".to_owned()),
+                            group: Some("root".to_owned()),
                         },
                     );
                 }
@@ -287,7 +323,7 @@ mod tests {
 
     #[test]
     fn test_rc_services_in_runlevel() {
-        let openrc = ServiceManager::new().unwrap();
+        let openrc = OpenRC::new().unwrap();
         let services = openrc.list_services().unwrap();
         assert!(!services.is_empty());
         dbg!(services);

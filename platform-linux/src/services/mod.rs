@@ -1,318 +1,204 @@
-use std::{
-    fmt::{Display, Formatter},
-    num::NonZeroU32,
-    sync::Arc,
-    time::Duration,
-};
-
-use dbus::blocking::{stdintf::org_freedesktop_dbus::Peer, LocalConnection};
-
-use crate::{
-    logging::error,
-    platform::{ServiceControllerExt, ServiceExt, ServicesExt},
-};
+/* src/services/mod.rs
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 mod openrc;
 mod systemd;
 
-#[derive(Debug)]
-pub enum LinuxServicesError {
-    UnsupportedServiceManager,
-    DBusError(dbus::Error),
-    TypeMismatchError(dbus::arg::TypeMismatchError),
-    LibLoadingError(libloading::Error),
-    MissingRunLevels,
-    MissingServices,
-    IoError(std::io::Error),
-    JournalError(Arc<str>),
-    CommandExecutionError(Arc<str>, i32),
-    MissingServiceController,
-}
+use magpie_platform::services::Service;
+use std::num::NonZero;
 
-impl Display for LinuxServicesError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            LinuxServicesError::UnsupportedServiceManager => {
-                write!(f, "Unsupported service manager")
-            }
-            LinuxServicesError::DBusError(e) => {
-                write!(f, "DBus error: {}", e)
-            }
-            LinuxServicesError::TypeMismatchError(e) => {
-                write!(f, "Type mismatch error: {}", e)
-            }
-            LinuxServicesError::LibLoadingError(e) => {
-                write!(f, "Library loading error: {}", e)
-            }
-            LinuxServicesError::MissingRunLevels => {
-                write!(f, "Missing run levels")
-            }
-            LinuxServicesError::MissingServices => {
-                write!(f, "Missing services")
-            }
-            LinuxServicesError::IoError(e) => {
-                write!(f, "IO error: {}", e)
-            }
-            LinuxServicesError::CommandExecutionError(stderr, exit_code) => {
-                write!(
-                    f,
-                    "Command execution error: {} (exit code: {})",
-                    stderr, exit_code
-                )
-            }
-            LinuxServicesError::MissingServiceController => {
-                write!(f, "Missing service controller")
-            }
-            LinuxServicesError::JournalError(e) => {
-                write!(f, "Journal error: {}", e)
-            }
-        }
-    }
-}
-
-impl From<systemd::SystemDError> for LinuxServicesError {
-    fn from(value: systemd::SystemDError) -> Self {
-        match value {
-            systemd::SystemDError::DBusError(e) => Self::DBusError(e),
-            systemd::SystemDError::TypeMismatchError(e) => Self::TypeMismatchError(e),
-            systemd::SystemDError::LibLoadingError(e) => Self::LibLoadingError(e),
-            systemd::SystemDError::IoError(e) => Self::IoError(e),
-            systemd::SystemDError::JournalOpenError(e) => Self::JournalError(e),
-            systemd::SystemDError::JournalSeekError(e) => Self::JournalError(e),
-            systemd::SystemDError::JournalAddMatchError(e) => Self::JournalError(e),
-            systemd::SystemDError::JournalAddDisjunctionError(e) => Self::JournalError(e),
-            systemd::SystemDError::JournalAddConjunctionError(e) => Self::JournalError(e),
-            systemd::SystemDError::JournalIterateError(e) => Self::JournalError(e),
-        }
-    }
-}
-
-impl From<openrc::OpenRCError> for LinuxServicesError {
-    fn from(value: openrc::OpenRCError) -> Self {
-        match value {
-            openrc::OpenRCError::LibLoadingError(e) => Self::LibLoadingError(e),
-            openrc::OpenRCError::MissingRunLevels => Self::MissingRunLevels,
-            openrc::OpenRCError::MissingServices => Self::MissingServices,
-            openrc::OpenRCError::IoError(e) => Self::IoError(e),
-            openrc::OpenRCError::CommandExecutionError(err, exit_code) => {
-                Self::CommandExecutionError(err, exit_code)
-            }
-        }
-    }
-}
-
-#[derive(Debug)]
-pub enum LinuxService {
-    SystemD(systemd::Service),
-    OpenRC(openrc::Service),
-}
-
-pub enum LinuxServiceController<'a> {
-    SystemD(systemd::SystemDController<'a>),
-    OpenRC(openrc::OpenRCController),
-}
-
-pub enum LinuxServices<'a> {
-    Unimplemented,
-    SystemD(systemd::SystemD<'a>),
+enum ServiceCacheKind {
+    None,
+    SystemD(systemd::SystemD),
     OpenRC(openrc::OpenRC),
 }
 
-impl ServiceExt for LinuxService {
-    fn name(&self) -> &str {
-        match self {
-            LinuxService::SystemD(s) => s.name(),
-            LinuxService::OpenRC(s) => s.name(),
+enum ServiceManagerKind {
+    None,
+    SystemD(systemd::ServiceManager),
+    OpenRC(openrc::ServiceManager),
+}
+
+pub struct ServiceCache {
+    kind: ServiceCacheKind,
+    services: Vec<Service>,
+}
+
+pub struct ServiceManager {
+    kind: ServiceManagerKind,
+}
+
+impl magpie_platform::services::ServiceCache for ServiceCache {
+    fn new() -> Self
+    where
+        Self: Sized,
+    {
+        let kind = match systemd::SystemD::new() {
+            Ok(systemd) => ServiceCacheKind::SystemD(systemd),
+            Err(e) => {
+                log::debug!("Failed to initialize SystemD service cache: {e}");
+                match openrc::OpenRC::new() {
+                    Ok(openrc) => ServiceCacheKind::OpenRC(openrc),
+                    Err(e) => {
+                        log::debug!("Failed to initialize OpenRC service cache: {e}");
+                        ServiceCacheKind::None
+                    }
+                }
+            }
+        };
+
+        Self {
+            kind,
+            services: Vec::new(),
         }
     }
 
-    fn description(&self) -> &str {
-        match self {
-            LinuxService::SystemD(s) => s.description(),
-            LinuxService::OpenRC(s) => s.description(),
+    fn refresh(&mut self) {
+        match &mut self.kind {
+            ServiceCacheKind::SystemD(systemd) => {
+                self.services = match systemd.list_services() {
+                    Ok(services) => services,
+                    Err(e) => {
+                        log::debug!("Failed to list systemd services: {e}");
+                        return;
+                    }
+                };
+            }
+            ServiceCacheKind::OpenRC(openrc) => {
+                self.services = match openrc.list_services() {
+                    Ok(services) => services,
+                    Err(e) => {
+                        log::debug!("Failed to list OpenRC services: {e}");
+                        return;
+                    }
+                };
+            }
+            ServiceCacheKind::None => {}
         }
     }
 
-    fn enabled(&self) -> bool {
-        match self {
-            LinuxService::SystemD(s) => s.enabled(),
-            LinuxService::OpenRC(s) => s.enabled(),
-        }
-    }
-
-    fn running(&self) -> bool {
-        match self {
-            LinuxService::SystemD(s) => s.running(),
-            LinuxService::OpenRC(s) => s.running(),
-        }
-    }
-
-    fn failed(&self) -> bool {
-        match self {
-            LinuxService::SystemD(s) => s.failed(),
-            LinuxService::OpenRC(s) => s.failed(),
-        }
-    }
-
-    fn pid(&self) -> Option<NonZeroU32> {
-        match self {
-            LinuxService::SystemD(s) => s.pid(),
-            LinuxService::OpenRC(s) => s.pid(),
-        }
-    }
-
-    fn user(&self) -> Option<&str> {
-        match self {
-            LinuxService::SystemD(s) => s.user(),
-            LinuxService::OpenRC(s) => s.user(),
-        }
-    }
-
-    fn group(&self) -> Option<&str> {
-        match self {
-            LinuxService::SystemD(s) => s.group(),
-            LinuxService::OpenRC(s) => s.group(),
-        }
+    fn cached_entries(&self) -> &[Service] {
+        &self.services
     }
 }
 
-impl LinuxServices<'_> {
-    pub fn new() -> Self {
-        fn systemd_available() -> bool {
-            // If we're a Snap we can't access the Ping method on the org.freedesktop.DBus interface
-            // so fall back to checking if a standard SystemD specific path exists
-            if let Some(_) = std::env::var_os("SNAP_CONTEXT") {
-                return std::path::Path::new("/lib/systemd/systemd").exists();
-            }
-
-            let connection = match LocalConnection::new_system() {
-                Ok(c) => c,
-                Err(_) => {
-                    return false;
+impl magpie_platform::services::ServiceManager for ServiceManager {
+    fn new() -> Self {
+        let kind = match systemd::ServiceManager::new() {
+            Ok(systemd) => ServiceManagerKind::SystemD(systemd),
+            Err(e) => {
+                log::debug!("Failed to initialize SystemD service manager: {e}");
+                match openrc::ServiceManager::new() {
+                    Ok(openrc) => ServiceManagerKind::OpenRC(openrc),
+                    Err(e) => {
+                        log::debug!("Failed to initialize OpenRC service manager: {e}");
+                        ServiceManagerKind::None
+                    }
                 }
-            };
+            }
+        };
 
-            let systemd1 = connection.with_proxy(
-                "org.freedesktop.systemd1",
-                "/org/freedesktop/systemd1",
-                Duration::from_millis(30_000),
-            );
+        Self { kind }
+    }
 
-            systemd1.ping().is_ok()
-        }
-
-        let librc_exists = std::path::Path::new("/lib/librc.so.1").exists()
-            || std::path::Path::new("/lib64/librc.so.1").exists();
-
-        if librc_exists && std::path::Path::new("/sbin/rc-service").exists() {
-            match openrc::OpenRC::new() {
-                Ok(openrc) => LinuxServices::OpenRC(openrc),
+    fn logs(&self, id: &str, pid: Option<NonZero<u32>>) -> Option<String> {
+        match &self.kind {
+            ServiceManagerKind::SystemD(systemd) => match systemd.service_logs(id, pid) {
+                Ok(logs) => Some(logs),
                 Err(e) => {
-                    error!(
-                        "Gatherer::ServiceManager",
-                        "Failed to initialize OpenRC: {}", e
-                    );
-                    LinuxServices::Unimplemented
+                    log::warn!("Failed to get logs for systemd service {id}: {e}");
+                    None
                 }
-            }
-        } else if systemd_available() {
-            match systemd::SystemD::new() {
-                Ok(systemd) => LinuxServices::SystemD(systemd),
-                Err(e) => {
-                    error!(
-                        "Gatherer::ServiceManager",
-                        "Failed to initialize SystemD: {}", e
-                    );
-                    LinuxServices::Unimplemented
-                }
-            }
-        } else {
-            LinuxServices::Unimplemented
-        }
-    }
-}
-
-impl<'a> ServiceControllerExt for LinuxServiceController<'a> {
-    type E = LinuxServicesError;
-
-    fn enable_service(&self, name: &str) -> Result<(), LinuxServicesError> {
-        match self {
-            LinuxServiceController::SystemD(s) => s.enable_service(name).map_err(|e| e.into()),
-            LinuxServiceController::OpenRC(s) => s.enable_service(name).map_err(|e| e.into()),
+            },
+            ServiceManagerKind::OpenRC(_) => None,
+            ServiceManagerKind::None => None,
         }
     }
 
-    fn disable_service(&self, name: &str) -> Result<(), LinuxServicesError> {
-        match self {
-            LinuxServiceController::SystemD(s) => s.disable_service(name).map_err(|e| e.into()),
-            LinuxServiceController::OpenRC(s) => s.disable_service(name).map_err(|e| e.into()),
+    fn start(&self, id: &str) {
+        match &self.kind {
+            ServiceManagerKind::SystemD(systemd) => match systemd.start_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to start systemd service {id}: {e}"),
+            },
+            ServiceManagerKind::OpenRC(openrc) => match openrc.start_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to start OpenRC service {id}: {e}"),
+            },
+            ServiceManagerKind::None => {}
         }
     }
 
-    fn start_service(&self, name: &str) -> Result<(), LinuxServicesError> {
-        match self {
-            LinuxServiceController::SystemD(s) => s.start_service(name).map_err(|e| e.into()),
-            LinuxServiceController::OpenRC(s) => s.start_service(name).map_err(|e| e.into()),
+    fn stop(&self, id: &str) {
+        match &self.kind {
+            ServiceManagerKind::SystemD(systemd) => match systemd.stop_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to stop systemd service {id}: {e}"),
+            },
+            ServiceManagerKind::OpenRC(openrc) => match openrc.stop_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to stop OpenRC service {id}: {e}"),
+            },
+            ServiceManagerKind::None => {}
         }
     }
 
-    fn stop_service(&self, name: &str) -> Result<(), LinuxServicesError> {
-        match self {
-            LinuxServiceController::SystemD(s) => s.stop_service(name).map_err(|e| e.into()),
-            LinuxServiceController::OpenRC(s) => s.stop_service(name).map_err(|e| e.into()),
+    fn restart(&self, id: &str) {
+        match &self.kind {
+            ServiceManagerKind::SystemD(systemd) => match systemd.restart_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to restart systemd service {id}: {e}"),
+            },
+            ServiceManagerKind::OpenRC(openrc) => match openrc.restart_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to restart OpenRC service {id}: {e}"),
+            },
+            ServiceManagerKind::None => {}
         }
     }
 
-    fn restart_service(&self, name: &str) -> Result<(), LinuxServicesError> {
-        match self {
-            LinuxServiceController::SystemD(s) => s.restart_service(name).map_err(|e| e.into()),
-            LinuxServiceController::OpenRC(s) => s.restart_service(name).map_err(|e| e.into()),
-        }
-    }
-}
-
-impl<'a> ServicesExt<'a> for LinuxServices<'a> {
-    type S = LinuxService;
-    type C = LinuxServiceController<'a>;
-    type E = LinuxServicesError;
-
-    fn refresh_cache(&mut self) -> Result<(), LinuxServicesError> {
-        match self {
-            LinuxServices::Unimplemented => Err(LinuxServicesError::UnsupportedServiceManager),
-            LinuxServices::SystemD(s) => s.refresh_cache().map_err(|e| e.into()),
-            LinuxServices::OpenRC(s) => s.refresh_cache().map_err(|e| e.into()),
+    fn enable(&self, id: &str) {
+        match &self.kind {
+            ServiceManagerKind::SystemD(systemd) => match systemd.enable_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to enable systemd service {id}: {e}"),
+            },
+            ServiceManagerKind::OpenRC(openrc) => match openrc.enable_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to enable OpenRC service {id}: {e}"),
+            },
+            ServiceManagerKind::None => {}
         }
     }
 
-    fn services(&'a self) -> Result<Vec<LinuxService>, LinuxServicesError> {
-        match self {
-            LinuxServices::Unimplemented => Err(LinuxServicesError::UnsupportedServiceManager),
-            LinuxServices::SystemD(s) => Ok(s
-                .services()?
-                .iter()
-                .map(|s| LinuxService::SystemD(s.clone()))
-                .collect()),
-            LinuxServices::OpenRC(s) => Ok(s
-                .services()?
-                .iter()
-                .map(|s| LinuxService::OpenRC(s.clone()))
-                .collect()),
-        }
-    }
-
-    fn controller(&self) -> Result<LinuxServiceController<'a>, LinuxServicesError> {
-        match self {
-            LinuxServices::Unimplemented => Err(LinuxServicesError::UnsupportedServiceManager),
-            LinuxServices::SystemD(s) => Ok(LinuxServiceController::SystemD(s.controller()?)),
-            LinuxServices::OpenRC(s) => Ok(LinuxServiceController::OpenRC(s.controller()?)),
-        }
-    }
-
-    fn service_logs(&self, name: &str, pid: Option<NonZeroU32>) -> Result<Arc<str>, Self::E> {
-        match self {
-            LinuxServices::Unimplemented => Err(LinuxServicesError::UnsupportedServiceManager),
-            LinuxServices::SystemD(s) => s.service_logs(name, pid).map_err(|e| e.into()),
-            LinuxServices::OpenRC(_) => Ok(Arc::<str>::from("")),
+    fn disable(&self, id: &str) {
+        match &self.kind {
+            ServiceManagerKind::SystemD(systemd) => match systemd.disable_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to disable systemd service {id}: {e}"),
+            },
+            ServiceManagerKind::OpenRC(openrc) => match openrc.disable_service(id) {
+                Ok(_) => {}
+                Err(e) => log::warn!("Failed to disable OpenRC service {id}: {e}"),
+            },
+            ServiceManagerKind::None => {}
         }
     }
 }

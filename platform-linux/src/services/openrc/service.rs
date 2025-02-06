@@ -1,7 +1,22 @@
-use std::num::NonZeroU32;
-use std::sync::Arc;
-
-use crate::platform::platform_impl::openrc;
+/* src/services/openrc/service.rs
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 #[repr(C)]
@@ -25,59 +40,5 @@ pub enum State {
 impl From<State> for u32 {
     fn from(state: State) -> u32 {
         state as u32
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Service {
-    pub name: Arc<str>,
-    pub description: Arc<str>,
-    pub runlevel: Arc<str>,
-    pub state: State,
-    pub pid: u32,
-}
-
-impl Service {
-    #[inline]
-    pub fn name(&self) -> &str {
-        self.name.as_ref()
-    }
-
-    #[inline]
-    pub fn description(&self) -> &str {
-        self.description.as_ref()
-    }
-
-    #[inline]
-    pub fn enabled(&self) -> bool {
-        !self.runlevel.as_ref().is_empty()
-    }
-
-    #[inline]
-    pub fn running(&self) -> bool {
-        self.state == openrc::State::RcServiceStarted
-    }
-
-    #[inline]
-    pub fn failed(&self) -> bool {
-        self.state == openrc::State::RcServiceFailed
-    }
-
-    #[inline]
-    pub fn pid(&self) -> Option<NonZeroU32> {
-        match self.pid {
-            0 => None,
-            _ => NonZeroU32::new(self.pid),
-        }
-    }
-
-    #[inline]
-    pub fn user(&self) -> Option<&str> {
-        Some("root")
-    }
-
-    #[inline]
-    pub fn group(&self) -> Option<&str> {
-        Some("root")
     }
 }

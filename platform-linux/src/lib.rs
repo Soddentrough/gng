@@ -28,11 +28,12 @@ use libc::{c_longlong, c_ulonglong};
 
 mod apps;
 mod cpu;
+mod disks;
 mod gpus;
 mod memory;
 mod network;
 mod processes;
-mod disks;
+mod services;
 
 #[macro_export]
 macro_rules! sync {
