@@ -1,6 +1,6 @@
-/* sys_info_v2/gatherer/src/platform/linux/apps.rs
+/* src/apps.rs
  *
- * Copyright 2024 Romeo Calota
+ * Copyright 2025 Mission Center Developers
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,14 +18,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-use std::num::NonZeroU32;
+use std::collections::HashMap;
+use std::num::NonZero;
 use std::path::PathBuf;
-use std::{collections::HashMap, sync::Arc, time::Instant};
 
-use crate::platform::apps::*;
-use crate::platform::ProcessExt;
-
-use super::{INITIAL_REFRESH_TS, MIN_DELTA_REFRESH};
+use magpie_platform::apps::{App, Icon, IconKind};
+use magpie_platform::processes::Process;
+use magpie_platform::Mutex;
 
 const APP_IGNORELIST: &[&str] = &[
     "guake-prefs",
@@ -33,166 +32,92 @@ const APP_IGNORELIST: &[&str] = &[
     "org.codeberg.dnkl.footclient",
 ];
 
-type LinuxProcess = crate::platform::Process;
+struct ProcessNewType(Process);
 
-#[derive(Debug, Clone)]
-pub struct LinuxApp {
-    pub name: Arc<str>,
-    pub icon: Option<Arc<str>>,
-    pub id: Arc<str>,
-    pub command: Arc<str>,
-    pub pids: Vec<u32>,
-}
-
-impl Default for LinuxApp {
-    fn default() -> Self {
-        let empty_arc = Arc::<str>::from("");
-        Self {
-            name: empty_arc.clone(),
-            icon: None,
-            id: empty_arc.clone(),
-            command: empty_arc.clone(),
-            pids: vec![],
-        }
-    }
-}
-
-impl<'a> AppExt<'a> for LinuxApp {
-    type Iter = core::slice::Iter<'a, u32>;
-
-    fn name(&self) -> &str {
-        self.name.as_ref()
-    }
-
-    fn icon(&self) -> Option<&str> {
-        self.icon.as_ref().map(|s| s.as_ref())
-    }
-
-    fn id(&self) -> &str {
-        self.id.as_ref()
-    }
-
-    fn command(&self) -> &str {
-        self.command.as_ref()
-    }
-
-    fn pids(&'a self) -> Self::Iter {
-        self.pids.iter()
-    }
-}
-
-pub struct LinuxApps {
-    app_cache: Vec<LinuxApp>,
-
-    refresh_timestamp: Instant,
-}
-
-impl Default for LinuxApps {
-    fn default() -> Self {
-        Self {
-            app_cache: vec![],
-            refresh_timestamp: *INITIAL_REFRESH_TS,
-        }
-    }
-}
-
-impl LinuxApps {
-    pub fn new() -> Self {
-        Default::default()
-    }
-}
-
-impl app_rummage::Process for LinuxProcess {
-    fn pid(&self) -> NonZeroU32 {
-        NonZeroU32::new(<LinuxProcess as ProcessExt>::pid(self)).unwrap()
+impl app_rummage::Process for ProcessNewType {
+    fn pid(&self) -> NonZero<u32> {
+        NonZero::new(self.0.pid).expect("PID must never be zero")
     }
 
     fn executable_path(&self) -> Option<PathBuf> {
-        if self.exe().is_empty() {
-            return None;
+        if self.0.exe.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(&self.0.exe))
         }
-
-        Some(PathBuf::from(self.exe()))
     }
 
     fn name(&self) -> &str {
-        <LinuxProcess as ProcessExt>::name(self)
+        &self.0.name
     }
 }
 
-impl<'a> AppsExt<'a> for LinuxApps {
-    type A = LinuxApp;
-    type P = LinuxProcess;
+pub struct AppCache {
+    apps: Vec<App>,
+}
 
-    fn refresh_cache(&mut self, processes: &HashMap<u32, LinuxProcess>) {
-        let now = Instant::now();
-        if now.duration_since(self.refresh_timestamp) < MIN_DELTA_REFRESH {
-            return;
-        }
-        self.refresh_timestamp = now;
+impl magpie_platform::apps::AppCache for AppCache {
+    fn new() -> Self
+    where
+        Self: Sized,
+    {
+        Self { apps: Vec::new() }
+    }
 
-        let empty_string: Arc<str> = Arc::from("");
+    fn refresh(&mut self, processes: &Mutex<HashMap<u32, Process>>) {
+        let start = std::time::Instant::now();
 
         let mut installed_apps = app_rummage::installed_apps();
         for app in APP_IGNORELIST {
             installed_apps.remove(*app);
         }
 
-        self.app_cache = app_rummage::running_apps(&installed_apps, processes.values())
+        let processes = processes
+            .lock()
+            .values()
+            .map(|p| ProcessNewType(p.clone()))
+            .collect::<Vec<_>>();
+        self.apps = app_rummage::running_apps(&installed_apps, &processes)
             .drain(..)
-            .map(|(app, mut pids)| LinuxApp {
-                name: Arc::from(app.name.as_ref()),
+            .map(|(app, mut pids)| App {
+                id: app.id.as_ref().to_string(),
+                name: app.name.as_ref().to_string(),
                 icon: app.icon.as_ref().map(|icon| {
                     let icon = icon.as_ref();
                     // We can't access `/snap` when packaged as a Snap, we can go through the hostfs though.
                     // So update the icon path to reflect this change.
-                    if let Some(_) = std::env::var_os("SNAP_CONTEXT") {
-                        if icon.starts_with("/snap") {
-                            Arc::from(format!("{}{}", "/var/lib/snapd/hostfs", icon))
-                        } else {
-                            Arc::from(icon)
+                    let icon = if crate::is_snap() && icon.starts_with("/snap") {
+                        format!("{}{}", "/var/lib/snapd/hostfs", icon)
+                    } else {
+                        icon.to_string()
+                    };
+
+                    if std::fs::exists(&icon).unwrap_or(false) {
+                        Icon {
+                            icon: Some(IconKind::Path(icon)),
                         }
                     } else {
-                        Arc::from(icon)
+                        Icon {
+                            icon: Some(IconKind::Id(icon)),
+                        }
                     }
                 }),
-                id: Arc::from(app.id.as_ref()),
                 command: app
                     .exec
                     .as_ref()
-                    .map(|exec| Arc::from(exec.as_ref()))
-                    .unwrap_or(empty_string.clone()),
-                pids: pids.drain(..).map(NonZeroU32::get).collect(),
+                    .map(|exec| exec.as_ref().to_string())
+                    .unwrap_or(String::new()),
+                pids: pids.drain(..).map(NonZero::<u32>::get).collect(),
             })
             .collect();
+
+        log::debug!(
+            "PERF: Refreshed process information in {:?}",
+            start.elapsed()
+        );
     }
 
-    fn app_list(&self) -> &[Self::A] {
-        &self.app_cache
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use super::*;
-    use crate::platform::{AppsExt, Processes, ProcessesExt};
-
-    #[test]
-    fn test_refresh_cache() {
-        let mut p = Processes::new();
-        p.refresh_cache();
-
-        let mut apps = LinuxApps::new();
-        assert!(apps.app_cache.is_empty());
-
-        apps.refresh_cache(p.process_list());
-        assert!(!apps.app_cache.is_empty());
-
-        let sample = apps.app_cache.iter().take(20);
-        for app in sample {
-            eprintln!("{:?}", app);
-        }
-
-        assert!(false)
+    fn cached_entries(&self) -> &[App] {
+        &self.apps
     }
 }

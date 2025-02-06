@@ -1200,6 +1200,7 @@ dependencies = [
 name = "magpie-platform-linux"
 version = "1.0.0"
 dependencies = [
+ "app-rummage",
  "arrayvec",
  "cargo-util",
  "cc",
