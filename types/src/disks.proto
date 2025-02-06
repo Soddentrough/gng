@@ -1,0 +1,74 @@
+/* src/disks.proto
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+syntax = "proto2";
+
+package magpie.disks;
+
+enum DiskKind {
+  HDD = 0;
+  SSD = 1;
+  NVMe = 2;
+  eMMC = 3;
+  SD = 4;
+  iSCSI = 5;
+  Floppy = 6;
+  Optical = 7;
+}
+
+message SMARTInterface {
+  enum Kind {
+    ATA = 0;
+    NVMe = 1;
+  }
+}
+
+message Disk {
+  required string id = 1;
+  optional string model = 2;
+  optional DiskKind kind = 3;
+  optional SMARTInterface.Kind smart_interface = 4;
+  optional uint64 capacity_bytes = 5;
+  optional uint64 formatted_bytes = 6;
+  required bool is_system = 7;
+  required float busy_percent = 8;
+  required float response_time_ms = 9;
+  required uint64 rx_speed_bytes_ps = 10;
+  required uint64 rx_bytes_total = 11;
+  required uint64 tx_speed_bytes_ps = 12;
+  required uint64 tx_bytes_total = 13;
+  required bool ejectable = 14;
+  optional uint32 temperature_kelvin = 15;
+}
+
+message DisksRequest {}
+
+message DisksResponse {
+  message DiskList {
+    repeated Disk disks = 1;
+  }
+
+  oneof response {
+    DiskList disks = 1;
+    DisksResponseError error = 2;
+  }
+}
+
+message DisksResponseError {}

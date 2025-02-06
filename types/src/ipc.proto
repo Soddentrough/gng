@@ -1,0 +1,63 @@
+/* src/ipc.proto
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+syntax = "proto2";
+
+import "apps.proto";
+import "cpu.proto";
+import "disks.proto";
+import "gpus.proto";
+import "memory.proto";
+import "network.proto";
+import "processes.proto";
+import "services.proto";
+
+package magpie.ipc;
+
+message Request {
+    oneof body {
+        magpie.apps.AppsRequest get_apps = 1;
+        magpie.cpu.CpuRequest get_cpu = 2;
+        magpie.disks.DisksRequest get_disks = 3;
+        magpie.gpus.GpusRequest get_gpus = 4;
+        magpie.memory.MemoryRequest get_memory = 5;
+        magpie.network.ConnectionsRequest get_connections = 6;
+        magpie.processes.ProcessesRequest get_processes = 7;
+        magpie.services.ServicesRequest get_services = 8;
+    }
+}
+
+message Response {
+    message Error {
+        required string message = 1;
+    }
+
+    oneof body {
+        magpie.apps.AppsResponse apps = 1;
+        magpie.cpu.CpuResponse cpu = 2;
+        magpie.disks.DisksResponse disks = 3;
+        magpie.gpus.GpusResponse gpus = 4;
+        magpie.memory.MemoryResponse memory = 5;
+        magpie.network.ConnectionsResponse connections = 6;
+        magpie.processes.ProcessesResponse processes = 7;
+        magpie.services.ServicesResponse services = 8;
+        Error error = 32;
+    }
+}

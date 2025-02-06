@@ -1,0 +1,151 @@
+/* src/ipc.rs
+ *
+ * Copyright 2025 Mission Center Developers
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+use std::num::NonZeroU32;
+
+use crate::apps::AppsRequest;
+use crate::cpu::CpuRequest;
+use crate::disks::DisksRequest;
+use crate::gpus::GpusRequest;
+use crate::ipc::request::Body;
+use crate::memory::{memory_request, MemoryRequest};
+use crate::network::ConnectionsRequest;
+use crate::processes::ProcessesRequest;
+use crate::services::{
+    services_request, RequestServiceDisable, RequestServiceEnable, RequestServiceLogs,
+    RequestServiceRestart, RequestServiceStart, RequestServiceStop, ServicesRequest,
+};
+
+#[cfg(not(feature = "skip-codegen"))]
+include!(concat!(env!("OUT_DIR"), "/magpie.ipc.rs"));
+
+#[cfg(feature = "skip-codegen")]
+include!("gen/magpie.ipc.rs");
+
+pub fn req_get_apps() -> Request {
+    Request {
+        body: Some(Body::GetApps(AppsRequest {})),
+    }
+}
+
+pub fn req_get_cpu() -> Request {
+    Request {
+        body: Some(Body::GetCpu(CpuRequest {})),
+    }
+}
+
+pub fn req_get_disks() -> Request {
+    Request {
+        body: Some(Body::GetDisks(DisksRequest {})),
+    }
+}
+
+pub fn req_get_gpus() -> Request {
+    Request {
+        body: Some(Body::GetGpus(GpusRequest {})),
+    }
+}
+
+pub fn req_get_memory(kind: memory_request::Kind) -> Request {
+    Request {
+        body: Some(Body::GetMemory(MemoryRequest { kind: kind as i32 })),
+    }
+}
+
+pub fn req_get_connections() -> Request {
+    Request {
+        body: Some(Body::GetConnections(ConnectionsRequest {})),
+    }
+}
+
+pub fn req_get_processes() -> Request {
+    Request {
+        body: Some(Body::GetProcesses(ProcessesRequest {})),
+    }
+}
+
+pub fn req_get_services() -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::ServiceList(Default::default())),
+        })),
+    }
+}
+
+pub fn req_get_logs(service_id: String, pid: Option<NonZeroU32>) -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::ServiceLogs(RequestServiceLogs {
+                service_id,
+                pid: pid.map(|pid| pid.get()),
+            })),
+        })),
+    }
+}
+
+pub fn req_start_service(service_id: String) -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::ServiceStart(
+                RequestServiceStart { service_id },
+            )),
+        })),
+    }
+}
+
+pub fn req_stop_service(service_id: String) -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::ServiceStop(RequestServiceStop {
+                service_id,
+            })),
+        })),
+    }
+}
+
+pub fn req_restart_service(service_id: String) -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::ServiceRestart(
+                RequestServiceRestart { service_id },
+            )),
+        })),
+    }
+}
+
+pub fn req_enable_service(service_id: String) -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::ServiceEnable(
+                RequestServiceEnable { service_id },
+            )),
+        })),
+    }
+}
+
+pub fn req_disable_service(service_id: String) -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::ServiceDisable(
+                RequestServiceDisable { service_id },
+            )),
+        })),
+    }
+}

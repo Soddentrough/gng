@@ -4,6 +4,11 @@ name = "gatherer"
 version = "0.6.2"
 edition = "2021"
 
+[workspace]
+members = [
+    "types",
+]
+
 [dependencies]
 anyhow = { version = "1.0" }
 app-rummage = { version = "0.2.7" }
