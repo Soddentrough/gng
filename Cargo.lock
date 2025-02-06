@@ -1203,6 +1203,7 @@ dependencies = [
  "cargo-util",
  "cc",
  "flate2",
+ "log",
  "magpie-platform",
  "pkg-config",
  "serde",

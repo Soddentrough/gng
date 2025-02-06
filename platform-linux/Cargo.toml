@@ -4,6 +4,7 @@ version = "1.0.0"
 edition = "2021"
 
 [dependencies]
+log = "0.4"
 
 [dependencies.magpie-platform]
 path = "../platform"

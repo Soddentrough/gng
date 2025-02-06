@@ -1,6 +1,6 @@
-/* sys_info_v2/mem_info.rs
+/* src/memory.rs
  *
- * Copyright 2023 Romeo Calota
+ * Copyright 2025 Mission Center Developers
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,311 +18,237 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#[derive(Default, Debug, Eq, PartialEq)]
-pub struct MemoryDevice {
-    pub size: usize,
-    pub form_factor: String,
-    pub locator: String,
-    pub bank_locator: String,
-    pub ram_type: String,
-    pub speed: usize,
-    pub rank: u8,
+use std::process::Command;
+
+use magpie_platform::memory::{Memory, MemoryDevice};
+
+pub struct MemoryCache {
+    memory: Memory,
+    devices: Vec<MemoryDevice>,
 }
 
-#[derive(Default, Debug, Copy, Clone, Eq, PartialEq)]
-pub struct MemInfo {
-    pub mem_total: usize,
-    pub mem_free: usize,
-    pub mem_available: usize,
-    pub buffers: usize,
-    pub cached: usize,
-    pub swap_cached: usize,
-    pub active: usize,
-    pub inactive: usize,
-    pub active_anon: usize,
-    pub inactive_anon: usize,
-    pub active_file: usize,
-    pub inactive_file: usize,
-    pub unevictable: usize,
-    pub m_locked: usize,
-    pub swap_total: usize,
-    pub swap_free: usize,
-    pub zswap: usize,
-    pub zswapped: usize,
-    pub dirty: usize,
-    pub writeback: usize,
-    pub anon_pages: usize,
-    pub mapped: usize,
-    pub sh_mem: usize,
-    pub k_reclaimable: usize,
-    pub slab: usize,
-    pub s_reclaimable: usize,
-    pub s_unreclaim: usize,
-    pub kernel_stack: usize,
-    pub page_tables: usize,
-    pub sec_page_tables: usize,
-    pub nfs_unstable: usize,
-    pub bounce: usize,
-    pub writeback_tmp: usize,
-    pub commit_limit: usize,
-    pub committed: usize,
-    pub vmalloc_total: usize,
-    pub vmalloc_used: usize,
-    pub vmalloc_chunk: usize,
-    pub percpu: usize,
-    pub hardware_corrupted: usize,
-    pub anon_huge_pages: usize,
-    pub shmem_huge_pages: usize,
-    pub shmem_pmd_mapped: usize,
-    pub file_huge_pages: usize,
-    pub file_pmd_mapped: usize,
-    pub cma_total: usize,
-    pub cma_free: usize,
-    pub huge_pages_total: usize,
-    pub huge_pages_free: usize,
-    pub huge_pages_rsvd: usize,
-    pub huge_pages_surp: usize,
-    pub hugepagesize: usize,
-    pub hugetlb: usize,
-    pub direct_map4k: usize,
-    pub direct_map2m: usize,
-    pub direct_map1g: usize,
-}
-
-impl MemInfo {
-    pub fn load() -> Option<Self> {
-        use gtk::glib::*;
-
-        let meminfo = if let Ok(output) = cmd!("cat /proc/meminfo").output() {
-            if output.stderr.len() > 0 {
-                g_critical!(
-                    "MissionCenter::MemInfo",
-                    "Failed to refresh memory information, host command execution failed: {}",
-                    String::from_utf8_lossy(output.stderr.as_slice())
-                );
-                return None;
-            }
-
-            String::from_utf8_lossy(output.stdout.as_slice()).into_owned()
-        } else {
-            g_critical!(
-                "MissionCenter::MemInfo",
-                "Failed to refresh memory information, host command execution failed"
-            );
-
-            return None;
-        };
-
-        let mut this = Self::default();
-
-        for line in meminfo.trim().lines() {
-            let mut split = line.split_whitespace();
-            let key = split.next().map_or("", |s| s);
-            let value = split
-                .next()
-                .map_or("", |s| s)
-                .parse::<usize>()
-                .map_or(0, |v| v)
-                * 1024;
-
-            match key {
-                "MemTotal:" => this.mem_total = value,
-                "MemFree:" => this.mem_free = value,
-                "MemAvailable:" => this.mem_available = value,
-                "Buffers:" => this.buffers = value,
-                "Cached:" => this.cached = value,
-                "SwapCached:" => this.swap_cached = value,
-                "Active:" => this.active = value,
-                "Inactive:" => this.inactive = value,
-                "Active(anon):" => this.active_anon = value,
-                "Inactive(anon):" => this.inactive_anon = value,
-                "Active(file):" => this.active_file = value,
-                "Inactive(file):" => this.inactive_file = value,
-                "Unevictable:" => this.unevictable = value,
-                "Mlocked:" => this.m_locked = value,
-                "SwapTotal:" => this.swap_total = value,
-                "SwapFree:" => this.swap_free = value,
-                "ZSwap:" => this.zswap = value,
-                "ZSwapTotal:" => this.zswapped = value,
-                "Dirty:" => this.dirty = value,
-                "Writeback:" => this.writeback = value,
-                "AnonPages:" => this.anon_pages = value,
-                "Mapped:" => this.mapped = value,
-                "Shmem:" => this.sh_mem = value,
-                "KReclaimable:" => this.k_reclaimable = value,
-                "Slab:" => this.slab = value,
-                "SReclaimable:" => this.s_reclaimable = value,
-                "SUnreclaim:" => this.s_unreclaim = value,
-                "KernelStack:" => this.kernel_stack = value,
-                "PageTables:" => this.page_tables = value,
-                "SecMemTables:" => this.sec_page_tables = value,
-                "NFS_Unstable:" => this.nfs_unstable = value,
-                "Bounce:" => this.bounce = value,
-                "WritebackTmp:" => this.writeback_tmp = value,
-                "CommitLimit:" => this.commit_limit = value,
-                "Committed_AS:" => this.committed = value,
-                "VmallocTotal:" => this.vmalloc_total = value,
-                "VmallocUsed:" => this.vmalloc_used = value,
-                "VmallocChunk:" => this.vmalloc_chunk = value,
-                "Percpu:" => this.percpu = value,
-                "HardwareCorrupted:" => this.hardware_corrupted = value,
-                "AnonHugePages:" => this.anon_huge_pages = value,
-                "ShmemHugePages:" => this.shmem_huge_pages = value,
-                "ShmemPmdMapped:" => this.shmem_pmd_mapped = value,
-                "FileHugePages:" => this.file_huge_pages = value,
-                "FilePmdMapped:" => this.file_pmd_mapped = value,
-                "CmaTotal:" => this.cma_total = value,
-                "CmaFree:" => this.cma_free = value,
-                "HugePages_Total:" => this.huge_pages_total = value / 1024,
-                "HugePages_Free:" => this.huge_pages_free = value / 1024,
-                "HugePages_Rsvd:" => this.huge_pages_rsvd = value / 1024,
-                "HugePages_Surp:" => this.huge_pages_surp = value / 1024,
-                "Hugepagesize:" => this.hugepagesize = value,
-                "Hugetlb:" => this.hugetlb = value,
-                "DirectMap4k:" => this.direct_map4k = value,
-                "DirectMap2M:" => this.direct_map2m = value,
-                "DirectMap1G:" => this.direct_map1g = value,
-                _ => (),
-            }
+fn refresh_memory(memory: &mut Memory) {
+    let meminfo = match std::fs::read_to_string("/proc/meminfo") {
+        Ok(meminfo) => meminfo,
+        Err(e) => {
+            log::error!("Failed to read memory information: {e}");
+            return;
         }
+    };
 
-        Some(this)
+    for line in meminfo.trim().lines() {
+        let mut split = line.split_whitespace();
+        let key = split.next().map_or("", |s| s);
+        let value = split
+            .next()
+            .map_or("", |s| s)
+            .parse::<u64>()
+            .map_or(0, |v| v)
+            * 1024;
+
+        match key {
+            "MemTotal:" => memory.mem_total = value,
+            "MemFree:" => memory.mem_free = value,
+            "MemAvailable:" => memory.mem_available = value,
+            "Buffers:" => memory.buffers = value,
+            "Cached:" => memory.cached = value,
+            "SwapCached:" => memory.swap_cached = value,
+            "Active:" => memory.active = value,
+            "Inactive:" => memory.inactive = value,
+            "Active(anon):" => memory.active_anon = value,
+            "Inactive(anon):" => memory.inactive_anon = value,
+            "Active(file):" => memory.active_file = value,
+            "Inactive(file):" => memory.inactive_file = value,
+            "Unevictable:" => memory.unevictable = value,
+            "Mlocked:" => memory.m_locked = value,
+            "SwapTotal:" => memory.swap_total = value,
+            "SwapFree:" => memory.swap_free = value,
+            "ZSwap:" => memory.zswap = value,
+            "ZSwapTotal:" => memory.zswapped = value,
+            "Dirty:" => memory.dirty = value,
+            "Writeback:" => memory.writeback = value,
+            "AnonPages:" => memory.anon_pages = value,
+            "Mapped:" => memory.mapped = value,
+            "Shmem:" => memory.sh_mem = value,
+            "KReclaimable:" => memory.k_reclaimable = value,
+            "Slab:" => memory.slab = value,
+            "SReclaimable:" => memory.s_reclaimable = value,
+            "SUnreclaim:" => memory.s_unreclaim = value,
+            "KernelStack:" => memory.kernel_stack = value,
+            "PageTables:" => memory.page_tables = value,
+            "SecMemTables:" => memory.sec_page_tables = value,
+            "NFS_Unstable:" => memory.nfs_unstable = value,
+            "Bounce:" => memory.bounce = value,
+            "WritebackTmp:" => memory.writeback_tmp = value,
+            "CommitLimit:" => memory.commit_limit = value,
+            "Committed_AS:" => memory.committed = value,
+            "VmallocTotal:" => memory.vmalloc_total = value,
+            "VmallocUsed:" => memory.vmalloc_used = value,
+            "VmallocChunk:" => memory.vmalloc_chunk = value,
+            "Percpu:" => memory.percpu = value,
+            "HardwareCorrupted:" => memory.hardware_corrupted = value,
+            "AnonHugePages:" => memory.anon_huge_pages = value,
+            "ShmemHugePages:" => memory.shmem_huge_pages = value,
+            "ShmemPmdMapped:" => memory.shmem_pmd_mapped = value,
+            "FileHugePages:" => memory.file_huge_pages = value,
+            "FilePmdMapped:" => memory.file_pmd_mapped = value,
+            "CmaTotal:" => memory.cma_total = value,
+            "CmaFree:" => memory.cma_free = value,
+            "HugePages_Total:" => memory.huge_pages_total = value / 1024,
+            "HugePages_Free:" => memory.huge_pages_free = value / 1024,
+            "HugePages_Rsvd:" => memory.huge_pages_rsvd = value / 1024,
+            "HugePages_Surp:" => memory.huge_pages_surp = value / 1024,
+            "Hugepagesize:" => memory.hugepagesize = value,
+            "Hugetlb:" => memory.hugetlb = value,
+            "DirectMap4k:" => memory.direct_map4k = value,
+            "DirectMap2M:" => memory.direct_map2m = value,
+            "DirectMap1G:" => memory.direct_map1g = value,
+            _ => (),
+        }
     }
+}
 
-    pub fn load_memory_device_info() -> Option<Vec<MemoryDevice>> {
-        use gtk::glib::*;
-        use std::process::*;
+pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) {
+    let mut cmd = Command::new("udevadm");
+    cmd.arg("info")
+        .arg("-q")
+        .arg("property")
+        .arg("-p")
+        .arg("/sys/devices/virtual/dmi/id");
+    cmd.env_remove("LD_PRELOAD");
 
-        let is_flatpak = *super::IS_FLATPAK;
-        let mut cmd = if !is_flatpak {
-            let mut cmd = Command::new("udevadm");
-            cmd.arg("info")
-                .arg("-q")
-                .arg("property")
-                .arg("-p")
-                .arg("/sys/devices/virtual/dmi/id");
-            cmd.env_remove("LD_PRELOAD");
-            cmd
-        } else {
-            let mut cmd =
-                cmd_flatpak_host!("udevadm info -q property -p /sys/devices/virtual/dmi/id");
-            cmd.env_remove("LD_PRELOAD");
-            cmd
-        };
-
-        let cmd_output = match cmd.output() {
-            Ok(output) => {
-                if output.stderr.len() > 0 {
-                    g_critical!(
-                    "MissionCenter::SysInfo",
+    let cmd_output = match cmd.output() {
+        Ok(output) => {
+            if output.stderr.len() > 0 {
+                log::error!(
                     "Failed to read memory device information, host command execution failed: {}",
                     std::str::from_utf8(output.stderr.as_slice()).unwrap_or("Unknown error")
                 );
-                    return None;
-                }
+                return;
+            }
 
-                match std::str::from_utf8(output.stdout.as_slice()) {
-                    Ok(out) => out.to_owned(),
-                    Err(err) => {
-                        g_critical!(
-                            "MissionCenter::SysInfo",
-                            "Failed to read memory device information, host command execution failed: {:?}",
-                            err
-                        );
-                        return None;
-                    }
+            match std::str::from_utf8(output.stdout.as_slice()) {
+                Ok(out) => out.to_owned(),
+                Err(err) => {
+                    log::error!(
+                        "Failed to read memory device information, host command execution failed: {:?}",
+                        err
+                    );
+                    return;
                 }
             }
-            Err(err) => {
-                g_critical!(
-                    "MissionCenter::SysInfo",
-                    "Failed to read memory device information, host command execution failed: {:?}",
-                    err
-                );
-                return None;
-            }
-        };
+        }
+        Err(err) => {
+            log::error!(
+                "Failed to read memory device information, host command execution failed: {:?}",
+                err
+            );
+            return;
+        }
+    };
 
-        let mut result = vec![];
+    let mut cmd_output_str = cmd_output.as_str();
+    let mut cmd_output_str_index = 0; // Index for what character we are at in the string
+    let mut module_index = 0; // Index for what RAM module we are working with
+    let mut speed_fallback = 0; // If CONFIGURED_SPEED_MTS is not available, use SPEED_MTS
 
-        let mut cmd_output_str = cmd_output.as_str();
-        let mut cmd_output_str_index = 0; // Index for what character we are at in the string
-        let mut module_index = 0; // Index for what RAM module we are working with
-        let mut speed_fallback = 0; // If CONFIGURED_SPEED_MTS is not available, use SPEED_MTS
+    loop {
+        if cmd_output_str_index >= cmd_output_str.len() {
+            // We reached the end of the command output
+            break;
+        }
 
-        loop {
-            if cmd_output_str_index >= cmd_output_str.len() {
-                // We reached the end of the command output
+        let to_parse = cmd_output_str.trim();
+        let mem_dev_string = format!("MEMORY_DEVICE_{}_", module_index);
+        let mem_dev_str = mem_dev_string.as_str();
+        cmd_output_str_index = match to_parse.find(mem_dev_str) {
+            None => {
                 break;
             }
+            Some(cmd_output_str_index) => cmd_output_str_index,
+        };
+        cmd_output_str_index += mem_dev_str.len();
+        module_index += 1;
+        if cmd_output_str_index < cmd_output_str.len() {
+            cmd_output_str = cmd_output_str[cmd_output_str_index..].trim();
+        }
 
-            let to_parse = cmd_output_str.trim();
-            let mem_dev_string = format!("MEMORY_DEVICE_{}_", module_index);
-            let mem_dev_str = mem_dev_string.as_str();
-            cmd_output_str_index = match to_parse.find(mem_dev_str) {
+        let mut mem_dev = Some(MemoryDevice::default());
+
+        for line in to_parse[cmd_output_str_index..].trim().lines() {
+            let mut split = line.trim().split("=");
+            let mut key = split.next().map_or("", |s| s).trim();
+            let value = split.next().map_or("", |s| s).trim();
+
+            key = key.strip_prefix(mem_dev_str).unwrap_or(key);
+
+            let md = match mem_dev.as_mut() {
+                Some(mem_dev) => mem_dev,
                 None => {
                     break;
                 }
-                Some(cmd_output_str_index) => cmd_output_str_index,
             };
-            cmd_output_str_index += mem_dev_str.len();
-            module_index += 1;
-            if cmd_output_str_index < cmd_output_str.len() {
-                cmd_output_str = cmd_output_str[cmd_output_str_index..].trim();
-            }
 
-            let mut mem_dev = Some(MemoryDevice::default());
-
-            for line in to_parse[cmd_output_str_index..].trim().lines() {
-                let mut split = line.trim().split("=");
-                let mut key = split.next().map_or("", |s| s).trim();
-                let value = split.next().map_or("", |s| s).trim();
-
-                key = key.strip_prefix(mem_dev_str).unwrap_or(key);
-
-                let md = match mem_dev.as_mut() {
-                    Some(mem_dev) => mem_dev,
-                    None => {
+            match key {
+                "PRESENT" => {
+                    if value == "0" {
+                        // Module does not actually exist; drop the module so it is not counted
+                        // towards the installed module count and is not used to get values to
+                        // display.
+                        #[allow(dropping_references)]
+                        drop(md);
+                        mem_dev = None;
                         break;
                     }
-                };
-
-                match key {
-                    "PRESENT" => {
-                        if value == "0" {
-                            // Module does not actually exist; drop the module so it is not counted
-                            // towards the installed module count and is not used to get values to
-                            // display.
-                            #[allow(dropping_references)]
-                            drop(md);
-                            mem_dev = None;
-                            break;
-                        }
-                    }
-                    "SIZE" => md.size = value.parse::<usize>().map_or(0, |s| s),
-                    "FORM_FACTOR" => md.form_factor = value.to_owned(),
-                    "LOCATOR" => md.locator = value.to_owned(),
-                    "BANK_LOCATOR" => md.bank_locator = value.to_owned(),
-                    "TYPE" => md.ram_type = value.to_owned(),
-                    "SPEED_MTS" => speed_fallback = value.parse::<usize>().map_or(0, |s| s),
-                    "CONFIGURED_SPEED_MTS" => md.speed = value.parse::<usize>().map_or(0, |s| s),
-                    "RANK" => md.rank = value.parse::<u8>().map_or(0, |s| s),
-                    _ => (), // Ignore unused values and other RAM modules we are not currently parsing
                 }
-            }
-
-            match mem_dev {
-                Some(mut mem_dev) => {
-                    if mem_dev.speed == 0 {
-                        // If CONFIGURED_SPEED_MTS is not available,
-                        mem_dev.speed = speed_fallback; // then use SPEED_MTS instead
-                    }
-                    result.push(mem_dev);
-                }
-                _ => {}
+                "SIZE" => md.size = value.parse::<u64>().map_or(0, |s| s),
+                "FORM_FACTOR" => md.form_factor = value.to_owned(),
+                "LOCATOR" => md.locator = value.to_owned(),
+                "BANK_LOCATOR" => md.bank_locator = value.to_owned(),
+                "TYPE" => md.ram_type = value.to_owned(),
+                "SPEED_MTS" => speed_fallback = value.parse::<u64>().map_or(0, |s| s),
+                "CONFIGURED_SPEED_MTS" => md.speed = value.parse::<u64>().map_or(0, |s| s),
+                "RANK" => md.rank = value.parse::<u32>().map_or(0, |s| s),
+                _ => (), // Ignore unused values and other RAM modules we are not currently parsing
             }
         }
 
-        Some(result)
+        match mem_dev {
+            Some(mut mem_dev) => {
+                if mem_dev.speed == 0 {
+                    // If CONFIGURED_SPEED_MTS is not available,
+                    mem_dev.speed = speed_fallback; // then use SPEED_MTS instead
+                }
+                devices.push(mem_dev);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl magpie_platform::memory::MemoryCache for MemoryCache {
+    fn new() -> Self
+    where
+        Self: Sized,
+    {
+        let mut devices = Vec::new();
+        read_memory_device_info(&mut devices);
+
+        Self {
+            memory: Memory::default(),
+            devices,
+        }
+    }
+
+    fn refresh(&mut self) {
+        refresh_memory(&mut self.memory);
+    }
+
+    fn memory(&self) -> &Memory {
+        &self.memory
+    }
+
+    fn devices(&self) -> &[MemoryDevice] {
+        &self.devices
     }
 }
