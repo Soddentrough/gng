@@ -24,7 +24,7 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use libc::c_ulonglong;
+use libc::{c_longlong, c_ulonglong};
 
 mod apps;
 mod cpu;
@@ -32,6 +32,7 @@ mod gpus;
 mod memory;
 mod network;
 mod processes;
+mod disks;
 
 #[macro_export]
 macro_rules! sync {
@@ -64,6 +65,15 @@ fn async_runtime() -> &'static tokio::runtime::Handle {
 
         handle
     })
+}
+
+fn beginning_of_time() -> std::time::Instant {
+    unsafe {
+        std::mem::transmute(libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        })
+    }
 }
 
 fn cpu_count() -> usize {
@@ -162,6 +172,36 @@ fn read_bytes_fixed<'a, const LEN: usize>(
     };
 
     NonZeroUsize::new(bytes_read)
+}
+
+fn read_i64<'a>(path: impl Into<&'a str>, what: &str) -> Option<i64> {
+    let mut buffer = [0; 64];
+    read_bytes_fixed(path, what, &mut buffer)?;
+
+    let mut end_ptr: *mut libc::c_char = std::ptr::null_mut();
+
+    // Set errno to 0 before calling strtoull
+    unsafe { libc::__errno_location().write(0) };
+    let result = unsafe { libc::strtoll(buffer.as_ptr() as _, &mut end_ptr, 10) };
+    let errno = unsafe { *libc::__errno_location() };
+
+    if errno == libc::ERANGE && result == c_longlong::MAX {
+        log::warn!(
+            "Failed to read {what}. Value out of range: `{:?}`",
+            CStr::from_bytes_until_nul(&buffer)
+        );
+        return None;
+    }
+
+    if result == 0 && errno != 0 {
+        log::warn!(
+            "Failed to read {what}. Invalid value: `{:?}`",
+            CStr::from_bytes_until_nul(&buffer)
+        );
+        return None;
+    }
+
+    Some(result)
 }
 
 fn read_u64<'a>(path: impl Into<&'a str>, what: &str) -> Option<u64> {

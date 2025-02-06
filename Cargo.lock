@@ -1304,6 +1304,7 @@ dependencies = [
  "egl",
  "flate2",
  "gbm 0.18.0",
+ "glob",
  "libc 0.2.169",
  "log",
  "magpie-platform",
@@ -1315,6 +1316,7 @@ dependencies = [
  "sysinfo",
  "tar",
  "tokio",
+ "udisks2",
  "ureq 3.0.4",
  "zbus",
 ]
