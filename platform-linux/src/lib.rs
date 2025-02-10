@@ -37,7 +37,7 @@ impl magpie_platform::DataCacheTypes for DataCacheTypes {
     type AppCache = apps::AppCache;
     type CpuCache = cpu::CpuCache;
     type DisksCache = disks::DisksCache;
-    type FansCache = fan::FansCache;
+    type FansCache = fan::FanCache;
     type GpuCache = gpus::GpuCache;
     type MemoryCache = memory::MemoryCache;
     type NetworkCache = network::NetworkCache;
@@ -45,4 +45,3 @@ impl magpie_platform::DataCacheTypes for DataCacheTypes {
     type ServiceCache = services::ServiceCache;
     type ServicesManager = services::ServiceManager;
 }
-

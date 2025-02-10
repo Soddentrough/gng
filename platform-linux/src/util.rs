@@ -254,7 +254,7 @@ pub fn sys_hz() -> usize {
             }
         },
     )
-        .clone()
+    .clone()
 }
 
 pub fn sys_page_size() -> usize {

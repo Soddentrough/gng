@@ -17,19 +17,20 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-use std::path::Path;
-use glob::glob;
-use magpie_platform::fan::Fan;
 
-use crate::{async_runtime, sync, system_bus};
+use std::path::Path;
+
+use glob::glob;
+
+use magpie_platform::fan::Fan;
 
 const MK_TO_0_C: u32 = 273150;
 
-pub struct FansCache {
+pub struct FanCache {
     fans: Vec<Fan>,
 }
 
-impl FansCache {
+impl FanCache {
     fn fan_info(&mut self, path: &Path) {
         // read the first glob result for hwmon location
         let parent_dir = path.parent().unwrap();
@@ -51,38 +52,43 @@ impl FansCache {
         };
 
         // do not change the case here. we report how it is, not how it ought to be.
-        let fan_label = std::fs::read_to_string(format!("{}/fan{}_label", parent_dir_str, findex)).map(|it| it.trim().to_owned()).ok();
-        let temp_label = std::fs::read_to_string(format!("{}/temp{}_label", parent_dir_str, findex)).map(|it| it.trim().to_owned()).ok();
+        let fan_label = std::fs::read_to_string(format!("{}/fan{}_label", parent_dir_str, findex))
+            .map(|it| it.trim().to_owned())
+            .ok();
+        let temp_label =
+            std::fs::read_to_string(format!("{}/temp{}_label", parent_dir_str, findex))
+                .map(|it| it.trim().to_owned())
+                .ok();
 
-        let pwm_percent = match std::fs::read_to_string(format!("{}/pwm{}", parent_dir_str, findex)){
+        let pwm_percent = match std::fs::read_to_string(format!("{}/pwm{}", parent_dir_str, findex))
+        {
             Err(_) => None,
-            Ok(it) => it.trim()
-                .parse::<u64>()
-                .ok()
-                .map(|v| v as f32 / 255.)
+            Ok(it) => it.trim().parse::<u64>().ok().map(|v| v as f32 / 255.),
         };
 
-        let rpm = match std::fs::read_to_string(format!("{}/fan{}_input", parent_dir_str, findex)){
+        let rpm = match std::fs::read_to_string(format!("{}/fan{}_input", parent_dir_str, findex)) {
             Err(_) => return,
-            Ok(it) => it.trim()
-                .parse::<u32>()
-                .ok()
+            Ok(it) => it.trim().parse::<u32>().ok(),
         };
         let rpm = match rpm {
-            None => { return }
-            Some(rpm) => { rpm }
+            None => return,
+            Some(rpm) => rpm,
         };
 
-        let max_speed = match std::fs::read_to_string(format!("{}/fan{}_max", parent_dir_str, findex)){
-            Err(_) => None,
-            Ok(it) => it.trim()
-                .parse::<u32>()
-                .ok()
-        };
+        let max_speed =
+            match std::fs::read_to_string(format!("{}/fan{}_max", parent_dir_str, findex)) {
+                Err(_) => None,
+                Ok(it) => it.trim().parse::<u32>().ok(),
+            };
 
-        let temp = match std::fs::read_to_string(format!("{}/temp{}_input", parent_dir_str, findex)) {
+        let temp = match std::fs::read_to_string(format!("{}/temp{}_input", parent_dir_str, findex))
+        {
             Err(_) => None,
-            Ok(v) => v.trim().parse::<i64>().map(|v| (v + MK_TO_0_C as i64) as u32).ok()
+            Ok(v) => v
+                .trim()
+                .parse::<i64>()
+                .map(|v| (v + MK_TO_0_C as i64) as u32)
+                .ok(),
         };
 
         self.fans.push(Fan {
@@ -97,17 +103,14 @@ impl FansCache {
             max_rpm: max_speed,
         });
     }
-
 }
 
-impl magpie_platform::fan::FanCache for FansCache {
+impl magpie_platform::fan::FanCache for FanCache {
     fn new() -> Self
     where
         Self: Sized,
     {
-        Self {
-            fans: Vec::new(),
-        }
+        Self { fans: Vec::new() }
     }
 
     fn refresh(&mut self) {
@@ -140,7 +143,7 @@ mod tests {
 
     #[test]
     fn test_disks_cache() {
-        let mut cache = super::FansCache::new();
+        let mut cache = super::FanCache::new();
         cache.refresh();
     }
 }

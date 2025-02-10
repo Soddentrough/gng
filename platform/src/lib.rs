@@ -31,12 +31,12 @@ use crate::disks::DisksHandler;
 use apps::{App, AppCache, AppsHandler};
 use cpu::{Cpu, CpuCache, CpuHandler};
 use disks::DisksCache;
+use fan::{FanCache, FanHandler};
 use gpus::{Gpu, GpuCache, GpusHandler};
 use memory::{Memory, MemoryCache, MemoryDevice, MemoryHandler};
 use network::{Connection, NetworkCache, NetworkHandler};
 use processes::{Process, ProcessCache, ProcessesHandler};
 use services::{Service, ServiceCache, ServiceManager, ServicesHandler};
-use crate::fan::{FanCache, FanHandler};
 
 pub mod apps;
 pub mod cpu;
@@ -111,6 +111,7 @@ where
             });
             s.spawn(|_| self.cpu.refresh());
             s.spawn(|_| self.disks.refresh());
+            s.spawn(|_| self.fans.refresh());
             s.spawn(|_| self.memory.refresh());
             s.spawn(|_| self.gpus.refresh(&self.processes.local_cache));
             s.spawn(|_| self.network.refresh());
@@ -123,6 +124,7 @@ where
             .refresh_async(&self.thread_pool, &self.processes.local_cache);
         self.cpu.refresh_async(&self.thread_pool);
         self.disks.refresh_async(&self.thread_pool);
+        self.fans.refresh_async(&self.thread_pool);
         self.gpus
             .refresh_async(&self.thread_pool, &self.processes.local_cache);
         self.memory.refresh_async(&self.thread_pool);

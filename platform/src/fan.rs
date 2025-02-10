@@ -77,10 +77,7 @@ where
             self.refresh();
             self.refreshing.store(false, Ordering::Release);
 
-            log::debug!(
-                "PERF: Refreshed fan connections in {:?}",
-                start.elapsed()
-            );
+            log::debug!("PERF: Refreshed fan connections in {:?}", start.elapsed());
         });
     }
 }
