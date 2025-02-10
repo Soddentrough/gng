@@ -23,6 +23,7 @@ use util::*;
 mod apps;
 mod cpu;
 mod disks;
+mod fan;
 mod gpus;
 mod memory;
 mod network;
@@ -36,6 +37,7 @@ impl magpie_platform::DataCacheTypes for DataCacheTypes {
     type AppCache = apps::AppCache;
     type CpuCache = cpu::CpuCache;
     type DisksCache = disks::DisksCache;
+    type FansCache = fan::FansCache;
     type GpuCache = gpus::GpuCache;
     type MemoryCache = memory::MemoryCache;
     type NetworkCache = network::NetworkCache;

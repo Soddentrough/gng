@@ -23,6 +23,7 @@ syntax = "proto2";
 import "apps.proto";
 import "cpu.proto";
 import "disks.proto";
+import "fan.proto";
 import "gpus.proto";
 import "memory.proto";
 import "network.proto";
@@ -36,11 +37,12 @@ message Request {
         magpie.apps.AppsRequest get_apps = 1;
         magpie.cpu.CpuRequest get_cpu = 2;
         magpie.disks.DisksRequest get_disks = 3;
-        magpie.gpus.GpusRequest get_gpus = 4;
-        magpie.memory.MemoryRequest get_memory = 5;
-        magpie.network.ConnectionsRequest get_connections = 6;
-        magpie.processes.ProcessesRequest get_processes = 7;
-        magpie.services.ServicesRequest get_services = 8;
+        magpie.fan.FansRequest get_fans = 4;
+        magpie.gpus.GpusRequest get_gpus = 5;
+        magpie.memory.MemoryRequest get_memory = 6;
+        magpie.network.ConnectionsRequest get_connections = 7;
+        magpie.processes.ProcessesRequest get_processes = 8;
+        magpie.services.ServicesRequest get_services = 9;
     }
 }
 
@@ -53,11 +55,12 @@ message Response {
         magpie.apps.AppsResponse apps = 1;
         magpie.cpu.CpuResponse cpu = 2;
         magpie.disks.DisksResponse disks = 3;
-        magpie.gpus.GpusResponse gpus = 4;
-        magpie.memory.MemoryResponse memory = 5;
-        magpie.network.ConnectionsResponse connections = 6;
-        magpie.processes.ProcessesResponse processes = 7;
-        magpie.services.ServicesResponse services = 8;
+        magpie.fan.FansResponse fans = 4;
+        magpie.gpus.GpusResponse gpus = 5;
+        magpie.memory.MemoryResponse memory = 6;
+        magpie.network.ConnectionsResponse connections = 7;
+        magpie.processes.ProcessesResponse processes = 8;
+        magpie.services.ServicesResponse services = 9;
         Error error = 32;
     }
 }

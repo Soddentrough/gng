@@ -23,6 +23,7 @@ use std::num::NonZeroU32;
 use crate::apps::AppsRequest;
 use crate::cpu::CpuRequest;
 use crate::disks::DisksRequest;
+use crate::fan::FansRequest;
 use crate::gpus::GpusRequest;
 use crate::ipc::request::Body;
 use crate::memory::{memory_request, MemoryRequest};
@@ -54,6 +55,12 @@ pub fn req_get_cpu() -> Request {
 pub fn req_get_disks() -> Request {
     Request {
         body: Some(Body::GetDisks(DisksRequest {})),
+    }
+}
+
+pub fn req_get_fans() -> Request {
+    Request {
+        body: Some(Body::GetFans(FansRequest {})),
     }
 }
 

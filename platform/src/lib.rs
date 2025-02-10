@@ -36,10 +36,12 @@ use memory::{Memory, MemoryCache, MemoryDevice, MemoryHandler};
 use network::{Connection, NetworkCache, NetworkHandler};
 use processes::{Process, ProcessCache, ProcessesHandler};
 use services::{Service, ServiceCache, ServiceManager, ServicesHandler};
+use crate::fan::{FanCache, FanHandler};
 
 pub mod apps;
 pub mod cpu;
 pub mod disks;
+pub mod fan;
 pub mod gpus;
 pub mod ipc;
 pub mod memory;
@@ -51,6 +53,7 @@ pub trait DataCacheTypes {
     type AppCache: AppCache + Send;
     type CpuCache: CpuCache + Send;
     type DisksCache: DisksCache + Send;
+    type FansCache: FanCache + Send;
     type GpuCache: GpuCache + Send;
     type MemoryCache: MemoryCache + Send;
     type NetworkCache: NetworkCache + Send;
@@ -66,6 +69,7 @@ where
     apps: AppsHandler<CT::AppCache>,
     cpu: CpuHandler<CT::CpuCache>,
     disks: DisksHandler<CT::DisksCache>,
+    fans: FanHandler<CT::FansCache>,
     gpus: GpusHandler<CT::GpuCache>,
     memory: MemoryHandler<CT::MemoryCache>,
     network: NetworkHandler<CT::NetworkCache>,
@@ -84,6 +88,7 @@ where
             apps: AppsHandler::new(),
             cpu: CpuHandler::new(),
             disks: DisksHandler::new(),
+            fans: FanHandler::new(),
             gpus: GpusHandler::new(),
             memory: MemoryHandler::new(),
             network: NetworkHandler::new(),
@@ -133,8 +138,13 @@ where
     pub fn cpu(&self) -> Cpu {
         self.cpu.local_cache.lock().clone()
     }
+
     pub fn disks(&self) -> Vec<types::disks::Disk> {
         self.disks.local_cache.lock().clone()
+    }
+
+    pub fn fans(&self) -> Vec<types::fan::Fan> {
+        self.fans.local_cache.lock().clone()
     }
 
     pub fn gpus(&self) -> HashMap<String, Gpu> {

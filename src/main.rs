@@ -37,6 +37,7 @@ use magpie_platform_linux::DataCacheTypes;
 mod apps;
 mod cpu;
 mod disks;
+mod fan;
 mod gpus;
 mod memory;
 mod network;
@@ -102,6 +103,7 @@ fn handle_request(request_data: &[u8], socket: nng::nng_socket) {
             RequestBody::GetApps(_) => apps::handle_request(),
             RequestBody::GetCpu(_) => cpu::handle_request(),
             RequestBody::GetDisks(_) => disks::handle_request(),
+            RequestBody::GetFans(_) => fan::handle_request(),
             RequestBody::GetGpus(_) => gpus::handle_request(),
             RequestBody::GetMemory(req) => memory::handle_request(req.kind()),
             RequestBody::GetConnections(_) => network::handle_request(),

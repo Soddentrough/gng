@@ -5,7 +5,7 @@
 #[allow(clippy::derive_partial_eq_without_eq)]
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Request {
-    #[prost(oneof="request::Body", tags="1, 2, 3, 4, 5, 6, 7, 8")]
+    #[prost(oneof="request::Body", tags="1, 2, 3, 4, 5, 6, 7, 8, 9")]
     pub body: ::core::option::Option<request::Body>,
 }
 /// Nested message and enum types in `Request`.
@@ -23,14 +23,16 @@ pub mod request {
         #[prost(message, tag="3")]
         GetDisks(super::super::disks::DisksRequest),
         #[prost(message, tag="4")]
-        GetGpus(super::super::gpus::GpusRequest),
+        GetFans(super::super::fan::FansRequest),
         #[prost(message, tag="5")]
-        GetMemory(super::super::memory::MemoryRequest),
+        GetGpus(super::super::gpus::GpusRequest),
         #[prost(message, tag="6")]
-        GetConnections(super::super::network::ConnectionsRequest),
+        GetMemory(super::super::memory::MemoryRequest),
         #[prost(message, tag="7")]
-        GetProcesses(super::super::processes::ProcessesRequest),
+        GetConnections(super::super::network::ConnectionsRequest),
         #[prost(message, tag="8")]
+        GetProcesses(super::super::processes::ProcessesRequest),
+        #[prost(message, tag="9")]
         GetServices(super::super::services::ServicesRequest),
     }
 }
@@ -39,7 +41,7 @@ pub mod request {
 #[allow(clippy::derive_partial_eq_without_eq)]
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Response {
-    #[prost(oneof="response::Body", tags="1, 2, 3, 4, 5, 6, 7, 8, 32")]
+    #[prost(oneof="response::Body", tags="1, 2, 3, 4, 5, 6, 7, 8, 9, 32")]
     pub body: ::core::option::Option<response::Body>,
 }
 /// Nested message and enum types in `Response`.
@@ -65,14 +67,16 @@ pub mod response {
         #[prost(message, tag="3")]
         Disks(super::super::disks::DisksResponse),
         #[prost(message, tag="4")]
-        Gpus(super::super::gpus::GpusResponse),
+        Fans(super::super::fan::FansResponse),
         #[prost(message, tag="5")]
-        Memory(super::super::memory::MemoryResponse),
+        Gpus(super::super::gpus::GpusResponse),
         #[prost(message, tag="6")]
-        Connections(super::super::network::ConnectionsResponse),
+        Memory(super::super::memory::MemoryResponse),
         #[prost(message, tag="7")]
-        Processes(super::super::processes::ProcessesResponse),
+        Connections(super::super::network::ConnectionsResponse),
         #[prost(message, tag="8")]
+        Processes(super::super::processes::ProcessesResponse),
+        #[prost(message, tag="9")]
         Services(super::super::services::ServicesResponse),
         #[prost(message, tag="32")]
         Error(Error),

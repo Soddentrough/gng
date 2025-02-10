@@ -25,6 +25,7 @@ pub mod apps;
 pub mod common;
 pub mod cpu;
 pub mod disks;
+pub mod fan;
 pub mod gpus;
 pub mod ipc;
 pub mod memory;
