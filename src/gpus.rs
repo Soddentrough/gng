@@ -43,5 +43,7 @@ pub fn handle_request() -> nng::Buffer {
 
     log::debug!("PERF: GPUs loaded and serialized in {:?}", start.elapsed());
 
+    cache.refresh_gpus_async();
+
     buffer
 }
