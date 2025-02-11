@@ -22,6 +22,8 @@ syntax = "proto2";
 
 package magpie.disks;
 
+import "common.proto";
+
 enum DiskKind {
   HDD = 0;
   SSD = 1;
@@ -45,7 +47,7 @@ message Disk {
   optional string model = 2;
   optional DiskKind kind = 3;
   optional SMARTInterface.Kind smart_interface = 4;
-  optional uint64 capacity_bytes = 5;
+  required uint64 capacity_bytes = 5;
   optional uint64 formatted_bytes = 6;
   required bool is_system = 7;
   required float busy_percent = 8;
@@ -55,20 +57,129 @@ message Disk {
   required uint64 tx_speed_bytes_ps = 12;
   required uint64 tx_bytes_total = 13;
   required bool ejectable = 14;
-  optional uint32 temperature_kelvin = 15;
+  optional uint32 temperature_milli_k = 15;
 }
 
-message DisksRequest {}
+message SmartData {
+  enum TestResult {
+    Success = 0;
+    Aborted = 1;
+    FatalError = 2;
+    InProgress = 3;
+    // ATA only
+    Interrupted = 4;
+    ErrorUnknown = 5;
+    ErrorElectrical = 6;
+    ErrorServo =7;
+    ErrorRead = 8;
+    ErrorHandling = 9;
+    //NVMe only
+    CtrlReset = 10;
+    NsRemoved = 11;
+    AbortedFormat = 12 ;
+    UnknownSegmentFailed = 13;
+    KnownSegmentFailed = 14;
+    AbortedUnknown = 15;
+    AbortedSanitize = 16;
+  }
+
+  message Ata {
+    enum PrettyUnit {
+      Unknown = 0;
+      Dimentionless = 1;
+      Milliseconds = 2;
+      Sectors = 3;
+      Millikelvin = 4;
+    }
+
+    message Attribute {
+      required uint32 id = 1;
+      required string name = 2;
+      required uint32 flags = 3;
+      required int32 value = 4;
+      required int32 worst = 5;
+      required int32 threshold = 6;
+      required int64 pretty = 7;
+      required PrettyUnit pretty_unit = 8;
+    }
+
+    repeated Attribute attributes = 1;
+  }
+
+  message Nvme {
+    optional uint32 avail_spare = 1;
+    optional uint32 spare_thresh = 2;
+    optional uint32 percent_used = 3;
+    optional uint64 total_data_read = 4;
+    optional uint64 total_data_written = 5;
+    optional uint64 ctrl_busy_minutes = 6;
+    optional uint64 power_cycles = 7;
+    optional uint64 unsafe_shutdowns = 8;
+    optional uint64 media_errors = 9;
+    optional uint64 num_err_log_entries = 10;
+    repeated uint32 temp_sensors = 11;
+    optional uint32 warn_composite_temp_thresh = 12;
+    optional uint32 crit_composite_temp_thresh = 13;
+    optional uint32 warn_composite_temp_time = 14;
+    optional uint32 crit_composite_temp_time = 15;
+  }
+
+  required uint64 powered_on_seconds = 1;
+  required uint64 last_update_time = 2;
+  optional TestResult test_result = 3;
+
+  oneof data {
+    Ata ata = 4;
+    Nvme nvme = 5;
+  }
+}
+
+message EjectRequest {
+  required string id = 1;
+}
+
+message SmartRequest {
+  required string id = 1;
+}
+
+message DisksRequest {
+  oneof request {
+    magpie.common.Empty disks = 1;
+    EjectRequest eject = 2;
+    SmartRequest smart = 3;
+  }
+}
 
 message DisksResponse {
   message DiskList {
     repeated Disk disks = 1;
   }
 
+  message OptionalSmartData {
+    optional SmartData smart = 1;
+  }
+
   oneof response {
-    DiskList disks = 1;
-    DisksResponseError error = 2;
+    DiskList disks = 2;
+    OptionalSmartData smart = 3;
+    magpie.common.Empty eject = 4;
+    DisksResponseError error = 5;
   }
 }
 
-message DisksResponseError {}
+message ErrorEjectFailed {
+  message Blocker {
+    required uint32 pid = 1;
+    repeated string files = 2;
+    repeated string dirs = 3;
+  }
+
+  repeated Blocker blockers = 2;
+}
+
+message DisksResponseError {
+  oneof error {
+    ErrorEjectFailed eject = 1;
+    magpie.common.Empty unknown_request = 5;
+  }
+}

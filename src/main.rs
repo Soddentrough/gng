@@ -102,7 +102,7 @@ fn handle_request(request_data: &[u8], socket: nng::nng_socket) {
         match body {
             RequestBody::GetApps(_) => apps::handle_request(),
             RequestBody::GetCpu(_) => cpu::handle_request(),
-            RequestBody::GetDisks(_) => disks::handle_request(),
+            RequestBody::GetDisks(req) => disks::handle_request(req.request),
             RequestBody::GetFans(_) => fan::handle_request(),
             RequestBody::GetGpus(_) => gpus::handle_request(),
             RequestBody::GetMemory(req) => memory::handle_request(req.kind()),

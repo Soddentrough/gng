@@ -17,6 +17,7 @@ libloading = "0.8"
 log = "0.4"
 sysinfo = "0.33"
 thiserror = "2.0"
+trim-in-place = "0.1"
 udisks2 = "0.3"
 
 [dependencies.gbm]

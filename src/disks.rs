@@ -22,27 +22,81 @@ use std::time::Instant;
 
 use prost::Message;
 
-use magpie_platform::disks::{DiskList, DisksResponse, DisksResponseKind};
+use magpie_platform::disks::{
+    DiskList, DiskOptionalSmartData, DisksRequestKind, DisksResponse, DisksResponseError,
+    DisksResponseErrorKind, DisksResponseKind,
+};
 use magpie_platform::ipc::{Response, ResponseBody};
 
 use crate::{data_cache, nng};
 
-pub fn handle_request() -> nng::Buffer {
+pub fn handle_request(kind: Option<DisksRequestKind>) -> nng::Buffer {
     let start = Instant::now();
 
     let cache = data_cache();
-    let disks = cache.disks();
 
-    let response = Response {
-        body: Some(ResponseBody::Disks(DisksResponse {
-            response: Some(DisksResponseKind::Disks(DiskList { disks })),
-        })),
+    let dbg_request_name;
+
+    let response = match kind {
+        Some(DisksRequestKind::Disks(..)) => {
+            dbg_request_name = "Disks";
+            let disks = cache.disks();
+            Response {
+                body: Some(ResponseBody::Disks(DisksResponse {
+                    response: Some(DisksResponseKind::Disks(DiskList { disks })),
+                })),
+            }
+        }
+        Some(DisksRequestKind::Eject(req)) => {
+            dbg_request_name = "Eject";
+            let eject_result = cache.eject_disk(&req.id);
+            match eject_result {
+                Ok(_) => Response {
+                    body: Some(ResponseBody::Disks(DisksResponse {
+                        response: Some(DisksResponseKind::Eject(Default::default())),
+                    })),
+                },
+                Err(e) => Response {
+                    body: Some(ResponseBody::Disks(DisksResponse {
+                        response: Some(DisksResponseKind::Error(DisksResponseError {
+                            error: Some(DisksResponseErrorKind::Eject(e)),
+                        })),
+                    })),
+                },
+            }
+        }
+        Some(DisksRequestKind::Smart(req)) => {
+            dbg_request_name = "Smart";
+            let smart_data = cache.smart_data(&req.id);
+            Response {
+                body: Some(ResponseBody::Disks(DisksResponse {
+                    response: Some(DisksResponseKind::Smart(DiskOptionalSmartData {
+                        smart: smart_data,
+                    })),
+                })),
+            }
+        }
+        _ => {
+            dbg_request_name = "Unknown";
+            log::error!("Invalid or empty request: {:?}", kind);
+            Response {
+                body: Some(ResponseBody::Disks(DisksResponse {
+                    response: Some(DisksResponseKind::Error(DisksResponseError {
+                        error: Some(DisksResponseErrorKind::UnknownRequest(Default::default())),
+                    })),
+                })),
+            }
+        }
     };
+
     response.encoded_len();
     let mut buffer = nng::Buffer::new(response.encoded_len());
     response.encode_raw(&mut buffer);
 
-    log::debug!("PERF: Disks loaded and serialized in {:?}", start.elapsed());
+    log::debug!(
+        "PERF:{dbg_request_name} (disks) loaded and serialized in {:?}",
+        start.elapsed()
+    );
 
     buffer
 }

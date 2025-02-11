@@ -23,3 +23,32 @@ include!(concat!(env!("OUT_DIR"), "/magpie.disks.rs"));
 
 #[cfg(feature = "skip-codegen")]
 include!("gen/magpie.disks.rs");
+
+use smart_data::TestResult;
+
+impl<'a> TryFrom<&'a str> for TestResult {
+    type Error = ();
+
+    fn try_from(value: &'a str) -> Result<Self, Self::Error> {
+        match value {
+            "success" => Ok(TestResult::Success),
+            "aborted" => Ok(TestResult::Aborted),
+            "fatal" => Ok(TestResult::FatalError),
+            "fatal_error" => Ok(TestResult::FatalError),
+            "inprogress" => Ok(TestResult::InProgress),
+            "error_unknown" => Ok(TestResult::ErrorUnknown),
+            "error_electrical" => Ok(TestResult::ErrorElectrical),
+            "error_servo" => Ok(TestResult::ErrorServo),
+            "error_read" => Ok(TestResult::ErrorRead),
+            "error_handling" => Ok(TestResult::ErrorHandling),
+            "ctrl_reset" => Ok(TestResult::CtrlReset),
+            "ns_removed" => Ok(TestResult::NsRemoved),
+            "aborted_format" => Ok(TestResult::AbortedFormat),
+            "unknown_seg_fail" => Ok(TestResult::UnknownSegmentFailed),
+            "known_seg_fail" => Ok(TestResult::KnownSegmentFailed),
+            "aborted_unknown" => Ok(TestResult::AbortedUnknown),
+            "aborted_sanitize" => Ok(TestResult::AbortedSanitize),
+            _ => Err(()),
+        }
+    }
+}

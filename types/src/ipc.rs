@@ -22,7 +22,8 @@ use std::num::NonZeroU32;
 
 use crate::apps::AppsRequest;
 use crate::cpu::CpuRequest;
-use crate::disks::DisksRequest;
+use crate::disks;
+use crate::disks::{disks_request, DisksRequest};
 use crate::fan::FansRequest;
 use crate::gpus::GpusRequest;
 use crate::ipc::request::Body;
@@ -54,7 +55,25 @@ pub fn req_get_cpu() -> Request {
 
 pub fn req_get_disks() -> Request {
     Request {
-        body: Some(Body::GetDisks(DisksRequest {})),
+        body: Some(Body::GetDisks(DisksRequest {
+            request: Some(disks_request::Request::Disks(Default::default())),
+        })),
+    }
+}
+
+pub fn req_eject_disk(id: String) -> Request {
+    Request {
+        body: Some(Body::GetDisks(DisksRequest {
+            request: Some(disks_request::Request::Eject(disks::EjectRequest { id })),
+        })),
+    }
+}
+
+pub fn req_get_smart_data(id: String) -> Request {
+    Request {
+        body: Some(Body::GetDisks(DisksRequest {
+            request: Some(disks_request::Request::Smart(disks::SmartRequest { id })),
+        })),
     }
 }
 
