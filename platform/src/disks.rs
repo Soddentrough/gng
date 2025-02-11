@@ -17,20 +17,34 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 use rayon::ThreadPool;
 
+use crate::processes::Process;
+
 pub type DiskKind = types::disks::DiskKind;
 pub type DiskSmartInterfaceKind = types::disks::smart_interface::Kind;
 pub type Disk = types::disks::Disk;
+pub type DiskSmartTestResult = types::disks::smart_data::TestResult;
+pub type DiskSmartPrettyUnitKind = types::disks::smart_data::ata::PrettyUnit;
+pub type DiskSmartAtaAttribute = types::disks::smart_data::ata::Attribute;
+pub type DiskSmartDataAta = types::disks::smart_data::Ata;
+pub type DiskSmartDataNvme = types::disks::smart_data::Nvme;
+pub type DiskSmartDataVariant = types::disks::smart_data::Data;
+pub type DiskOptionalSmartData = types::disks::disks_response::OptionalSmartData;
+pub type DiskSmartData = types::disks::SmartData;
 
 pub type DiskList = types::disks::disks_response::DiskList;
 pub type DisksResponseKind = types::disks::disks_response::Response;
+pub type DisksRequestKind = types::disks::disks_request::Request;
 pub type DisksRequest = types::disks::DisksRequest;
 pub type DisksResponse = types::disks::DisksResponse;
+pub type DisksResponseErrorBlocker = types::disks::error_eject_failed::Blocker;
+pub type DisksResponseErrorEjectFailed = types::disks::ErrorEjectFailed;
+pub type DisksResponseErrorKind = types::disks::disks_response_error::Error;
 pub type DisksResponseError = types::disks::DisksResponseError;
 
 pub trait DisksCache {
@@ -42,22 +56,39 @@ pub trait DisksCache {
     fn cached_entries(&self) -> &[Disk];
 }
 
-pub struct DisksHandler<DC>
+pub trait DisksManager {
+    fn new() -> Self
+    where
+        Self: Sized;
+
+    fn eject(
+        &self,
+        id: &str,
+        processes: &Mutex<HashMap<u32, Process>>,
+    ) -> Result<(), DisksResponseErrorEjectFailed>;
+    fn smart_data(&self, id: &str) -> Option<DiskSmartData>;
+}
+
+pub struct DisksHandler<DC, DM>
 where
     DC: DisksCache,
+    DM: DisksManager,
 {
     pub(crate) disks: Mutex<DC>,
+    pub(crate) disk_manager: DM,
     pub(crate) local_cache: Mutex<Vec<Disk>>,
     refreshing: AtomicBool,
 }
 
-impl<DC> DisksHandler<DC>
+impl<DC, DM> DisksHandler<DC, DM>
 where
     DC: DisksCache + Send,
+    DM: DisksManager + Send + Sync,
 {
     pub fn new() -> Self {
         Self {
             disks: Mutex::new(DC::new()),
+            disk_manager: DM::new(),
             local_cache: Mutex::new(Vec::new()),
             refreshing: AtomicBool::new(false),
         }

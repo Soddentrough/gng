@@ -22,12 +22,12 @@ use std::fmt::Write;
 
 use arrayvec::ArrayString;
 use glob::glob;
+use magpie_platform::disks::{DiskKind, DiskSmartInterfaceKind};
 use tokio::runtime::Handle;
 use udisks2::ata::AtaProxy;
 use udisks2::drive::RotationRate;
 use udisks2::nvme::controller::ControllerProxy;
-
-use magpie_platform::disks::{DiskKind, DiskSmartInterfaceKind};
+use udisks2::Object;
 
 use crate::disks::drive::{Block, Drive};
 use crate::{read_i64, read_u64, sync};
@@ -217,4 +217,41 @@ pub fn temperature<'a>(device_id: &str, rt: &Handle, ata: Option<&AtaProxy<'a>>)
     }
 
     None
+}
+
+pub fn drive(rt: &Handle, udisks2: &udisks2::Client, disk_id: &str) -> Option<Object> {
+    let object = match udisks2.object(format!("/org/freedesktop/UDisks2/block_devices/{disk_id}",))
+    {
+        Ok(object) => object,
+        Err(e) => {
+            log::error!("Failed to find block object {disk_id}: {e}",);
+            return None;
+        }
+    };
+
+    let block = match sync!(rt, object.block()) {
+        Ok(block) => block,
+        Err(e) => {
+            log::error!("Failed to find block {disk_id}: {e}",);
+            return None;
+        }
+    };
+
+    let drive_path = match sync!(rt, block.drive()) {
+        Ok(drive) => drive,
+        Err(e) => {
+            log::error!("Failed to find drive for {disk_id}: {e}",);
+            return None;
+        }
+    };
+
+    let drive_object = match udisks2.object(drive_path) {
+        Ok(drive_object) => Some(drive_object),
+        Err(e) => {
+            log::error!("Failed to find drive object {disk_id}: {e}",);
+            return None;
+        }
+    };
+
+    drive_object
 }

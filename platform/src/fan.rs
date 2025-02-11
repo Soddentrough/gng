@@ -39,22 +39,22 @@ pub trait FanCache {
     fn cached_entries(&self) -> &[Fan];
 }
 
-pub struct FanHandler<NC>
+pub struct FanHandler<FC>
 where
-    NC: FanCache,
+    FC: FanCache,
 {
-    pub(crate) fan: Mutex<NC>,
+    pub(crate) fan: Mutex<FC>,
     pub(crate) local_cache: Mutex<Vec<Fan>>,
     refreshing: AtomicBool,
 }
 
-impl<NC> FanHandler<NC>
+impl<FC> FanHandler<FC>
 where
-    NC: FanCache + Send,
+    FC: FanCache + Send,
 {
     pub fn new() -> Self {
         Self {
-            fan: Mutex::new(NC::new()),
+            fan: Mutex::new(FC::new()),
             local_cache: Mutex::new(Vec::new()),
             refreshing: AtomicBool::new(false),
         }

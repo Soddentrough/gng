@@ -18,14 +18,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+use trim_in_place::TrimInPlace;
+
 use magpie_platform::disks::Disk;
 
 use crate::{async_runtime, sync, system_bus};
 
 use drive::drive_map;
+pub use manager::DisksManager;
 use stats::Stats;
 
 mod drive;
+mod manager;
+mod smart_data;
 mod stats;
 mod util;
 
@@ -103,10 +108,33 @@ impl magpie_platform::disks::DisksCache for DisksCache {
                 }
             };
 
-            let vendor = sync!(rt, drive.proxy().vendor()).ok();
-            let model = sync!(rt, drive.proxy().model()).ok();
+            let mut vendor = sync!(rt, drive.proxy().vendor())
+                .map(|mut v| {
+                    v.trim_in_place();
+                    v
+                })
+                .ok()
+                .and_then(|v| if v.is_empty() { None } else { Some(v) });
+            let model = sync!(rt, drive.proxy().model())
+                .map(|mut v| {
+                    v.trim_in_place();
+                    v
+                })
+                .ok()
+                .and_then(|v| if v.is_empty() { None } else { Some(v) })
+                .and_then(|v| {
+                    let mut has_vendor = false;
+                    if let Some(vendor) = &vendor {
+                        has_vendor = v.starts_with(vendor);
+                    }
+                    if has_vendor {
+                        vendor = None;
+                    }
+
+                    Some(v)
+                });
             let model = match (vendor, model) {
-                (Some(vendor), Some(model)) => Some(format!("{vendor} {model}")),
+                (Some(vendor), Some(model)) => Some(format!("{} {}", vendor, model)),
                 (Some(vendor), None) => Some(vendor),
                 (None, Some(model)) => Some(model),
                 (None, None) => None,
@@ -120,14 +148,15 @@ impl magpie_platform::disks::DisksCache for DisksCache {
                 sync!(rt, drive.object().nvme_controller()).ok().as_ref(),
             )
             .map(|kind| kind.into());
-            disk.capacity_bytes = util::capacity(drive.block_device());
+            disk.capacity_bytes = util::capacity(drive.block_device()).unwrap_or(0);
             disk.formatted_bytes = util::formatted(rt, drive.blocks());
             disk.is_system = util::is_system(drive.block_device(), rt, drive.blocks());
 
             let mut new_stats = Stats::load(drive.block_device());
             new_stats.update(&stats, &mut disk);
 
-            disk.temperature_kelvin =
+            disk.ejectable = sync!(rt, drive.proxy().ejectable()).unwrap_or(false);
+            disk.temperature_milli_k =
                 util::temperature(drive.block_device(), rt, drive_ata.as_ref());
 
             self.disks.push(disk);

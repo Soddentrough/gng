@@ -27,10 +27,9 @@ pub use parking_lot::Mutex;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 pub use types::IntoEnumIterator;
 
-use crate::disks::DisksHandler;
 use apps::{App, AppCache, AppsHandler};
 use cpu::{Cpu, CpuCache, CpuHandler};
-use disks::DisksCache;
+use disks::{DiskSmartData, DisksCache, DisksHandler, DisksManager, DisksResponseErrorEjectFailed};
 use fan::{FanCache, FanHandler};
 use gpus::{Gpu, GpuCache, GpusHandler};
 use memory::{Memory, MemoryCache, MemoryDevice, MemoryHandler};
@@ -53,7 +52,8 @@ pub trait DataCacheTypes {
     type AppCache: AppCache + Send;
     type CpuCache: CpuCache + Send;
     type DisksCache: DisksCache + Send;
-    type FansCache: FanCache + Send;
+    type DisksManager: DisksManager + Send + Sync;
+    type FanCache: FanCache + Send;
     type GpuCache: GpuCache + Send;
     type MemoryCache: MemoryCache + Send;
     type NetworkCache: NetworkCache + Send;
@@ -68,8 +68,8 @@ where
 {
     apps: AppsHandler<CT::AppCache>,
     cpu: CpuHandler<CT::CpuCache>,
-    disks: DisksHandler<CT::DisksCache>,
-    fans: FanHandler<CT::FansCache>,
+    disks: DisksHandler<CT::DisksCache, CT::DisksManager>,
+    fans: FanHandler<CT::FanCache>,
     gpus: GpusHandler<CT::GpuCache>,
     memory: MemoryHandler<CT::MemoryCache>,
     network: NetworkHandler<CT::NetworkCache>,
@@ -143,6 +143,15 @@ where
 
     pub fn disks(&self) -> Vec<types::disks::Disk> {
         self.disks.local_cache.lock().clone()
+    }
+    pub fn eject_disk(&self, id: &str) -> std::result::Result<(), DisksResponseErrorEjectFailed> {
+        self.disks
+            .disk_manager
+            .eject(id, &self.processes.local_cache)
+    }
+
+    pub fn smart_data(&self, id: &str) -> Option<DiskSmartData> {
+        self.disks.disk_manager.smart_data(id)
     }
 
     pub fn fans(&self) -> Vec<types::fan::Fan> {
