@@ -44,5 +44,7 @@ pub fn handle_request() -> nng::Buffer {
 
     log::debug!("PERF: Apps loaded and serialized in {:?}", start.elapsed());
 
+    cache.refresh_apps_async();
+
     buffer
 }

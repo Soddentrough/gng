@@ -98,5 +98,7 @@ pub fn handle_request(kind: Option<DisksRequestKind>) -> nng::Buffer {
         start.elapsed()
     );
 
+    cache.refresh_disks_async();
+
     buffer
 }

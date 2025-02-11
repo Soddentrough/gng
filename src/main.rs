@@ -409,17 +409,5 @@ fn main() -> magpie_platform::Result<()> {
     }
 
     let stop_requested = Arc::new(AtomicBool::new(false));
-    std::thread::spawn({
-        let stop_requested = stop_requested.clone();
-        move || {
-            while !stop_requested.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(500));
-
-                let cache = data_cache();
-                cache.refresh_async();
-            }
-        }
-    });
-
     listen(&addr, stop_requested)
 }

@@ -47,5 +47,7 @@ pub fn handle_request() -> nng::Buffer {
         start.elapsed()
     );
 
+    cache.refresh_cpu_async();
+
     buffer
 }

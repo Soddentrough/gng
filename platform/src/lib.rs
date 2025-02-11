@@ -119,18 +119,54 @@ where
         });
     }
 
-    pub fn refresh_async(&'static self) {
+    pub fn refresh_apps_async(&'static self) {
         self.apps
-            .refresh_async(&self.thread_pool, &self.processes.local_cache);
+            .refresh_async(&self.thread_pool, &self.processes.local_cache)
+    }
+
+    pub fn refresh_cpu_async(&'static self) {
         self.cpu.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_disks_async(&'static self) {
         self.disks.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_fans_async(&'static self) {
         self.fans.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_gpus_async(&'static self) {
         self.gpus
             .refresh_async(&self.thread_pool, &self.processes.local_cache);
+    }
+
+    pub fn refresh_memory_async(&'static self) {
         self.memory.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_network_async(&'static self) {
         self.network.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_processes_async(&'static self) {
         self.processes.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_services_async(&'static self) {
         self.services.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_async(&'static self) {
+        self.refresh_apps_async();
+        self.refresh_cpu_async();
+        self.refresh_disks_async();
+        self.refresh_fans_async();
+        self.refresh_gpus_async();
+        self.refresh_memory_async();
+        self.refresh_network_async();
+        self.refresh_processes_async();
+        self.refresh_services_async();
     }
 
     pub fn apps(&self) -> Vec<App> {

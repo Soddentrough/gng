@@ -71,5 +71,7 @@ pub fn handle_request(kind: MemoryRequestKind) -> nng::Buffer {
         start.elapsed()
     );
 
+    cache.refresh_memory_async();
+
     buffer
 }

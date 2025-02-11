@@ -127,5 +127,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
         start.elapsed()
     );
 
+    cache.refresh_services_async();
+
     buffer
 }
