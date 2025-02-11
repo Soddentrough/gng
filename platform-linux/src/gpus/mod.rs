@@ -41,6 +41,7 @@ mod vulkan_info;
 pub struct GpuCache {
     gpu_list: Arc<RwLock<nvtop::ListHead>>,
     gpus: HashMap<String, Gpu>,
+    proc_refresh_counter: u8,
 }
 
 impl magpie_platform::gpus::GpuCache for GpuCache {
@@ -175,7 +176,11 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
             }
         }
 
-        Self { gpu_list, gpus }
+        Self {
+            gpu_list,
+            gpus,
+            proc_refresh_counter: 0,
+        }
     }
 
     fn refresh(&mut self, processes: &Mutex<HashMap<u32, Process>>) {
@@ -188,9 +193,15 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
             return;
         }
 
-        let result = unsafe { nvtop::gpuinfo_refresh_processes(gpu_list) };
-        if result == 0 {
-            log::warn!("Unable to refresh GPU processes");
+        // Refreshing processes is very expensive, so refresh them only every 3rd time
+        if self.proc_refresh_counter == 0 {
+            let result = unsafe { nvtop::gpuinfo_refresh_processes(gpu_list) };
+            if result == 0 {
+                log::warn!("Unable to refresh GPU processes");
+            }
+        } else {
+            self.proc_refresh_counter += 1;
+            self.proc_refresh_counter %= 3;
         }
 
         let result = unsafe { nvtop::gpuinfo_utilisation_rate(gpu_list) };
