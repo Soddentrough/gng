@@ -15,6 +15,57 @@ pub struct ApiVersion {
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, Copy, PartialEq, ::prost::Message)]
+pub struct Process {
+    #[prost(enumeration="process::Kind", optional, tag="1")]
+    pub kind: ::core::option::Option<i32>,
+    #[prost(uint64, optional, tag="2")]
+    pub memory_usage_bytes: ::core::option::Option<u64>,
+    #[prost(float, optional, tag="3")]
+    pub gpu_usage_percent: ::core::option::Option<f32>,
+    #[prost(float, optional, tag="4")]
+    pub encode_usage_percent: ::core::option::Option<f32>,
+    #[prost(float, optional, tag="5")]
+    pub decode_usage_percent: ::core::option::Option<f32>,
+}
+/// Nested message and enum types in `Process`.
+pub mod process {
+    #[derive(serde::Serialize, serde::Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    #[derive(strum::EnumIter)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+    #[repr(i32)]
+    pub enum Kind {
+        Graphical = 0,
+        Compute = 1,
+        GraphicalCompute = 2,
+    }
+    impl Kind {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Kind::Graphical => "Graphical",
+                Kind::Compute => "Compute",
+                Kind::GraphicalCompute => "GraphicalCompute",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "Graphical" => Some(Self::Graphical),
+                "Compute" => Some(Self::Compute),
+                "GraphicalCompute" => Some(Self::GraphicalCompute),
+                _ => None,
+            }
+        }
+    }
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Gpu {
     #[prost(string, required, tag="1")]
@@ -75,6 +126,8 @@ pub struct Gpu {
     pub cuda_version: ::core::option::Option<ApiVersion>,
     #[prost(bool, required, tag="32")]
     pub encode_decode_shared: bool,
+    #[prost(map="uint32, message", tag="33")]
+    pub processes: ::std::collections::HashMap<u32, Process>,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

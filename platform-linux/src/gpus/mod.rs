@@ -23,11 +23,11 @@ use std::ops::DerefMut;
 use std::sync::RwLock;
 use std::sync::{Arc, OnceLock};
 
-use magpie_platform::gpus::Gpu;
-use magpie_platform::processes::Process;
+use magpie_platform::gpus::{Gpu, Process, ProcessKind};
 use magpie_platform::Mutex;
 
 use crate::gpu_info_valid;
+use crate::gpus::nvtop::GpuProcessType;
 use nvtop::{GpuInfoDynamicInfoValid, GpuInfoProcessInfoValid, GpuInfoStaticInfoValid};
 use run_forked::run_forked;
 
@@ -183,7 +183,7 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
         }
     }
 
-    fn refresh(&mut self, processes: &Mutex<HashMap<u32, Process>>) {
+    fn refresh(&mut self) {
         let mut gpu_list = self.gpu_list.write().unwrap();
         let gpu_list = gpu_list.deref_mut();
 
@@ -354,26 +354,53 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
                 None
             };
 
-            {
-                let mut processes = processes.lock();
+            gpu.processes.clear();
+            for i in 0..dev.processes_count as usize {
+                let nvtop_proc = unsafe { &*dev.processes.add(i) };
 
-                for i in 0..dev.processes_count as usize {
-                    let process = unsafe { &*dev.processes.add(i) };
-                    let gpu_usage_valid =
-                        gpu_info_valid!(process, GpuInfoProcessInfoValid::GpuUsageValid);
-                    let gpu_memory_usage_valid =
-                        gpu_info_valid!(process, GpuInfoProcessInfoValid::GpuMemoryUsageValid);
-
-                    if let Some(proc) = processes.get_mut(&(process.pid as u32)) {
-                        if gpu_usage_valid {
-                            proc.usage_stats.gpu_usage += process.gpu_usage as f32;
+                let process = Process {
+                    kind: match nvtop_proc.r#type {
+                        GpuProcessType::Graphical => Some(ProcessKind::Graphical as i32),
+                        GpuProcessType::Compute => Some(ProcessKind::Compute as i32),
+                        GpuProcessType::GraphicalCompute => {
+                            Some(ProcessKind::GraphicalCompute as i32)
                         }
-
-                        if gpu_memory_usage_valid {
-                            proc.usage_stats.gpu_memory_usage += process.gpu_memory_usage as f32;
-                        }
-                    }
-                }
+                        _ => None,
+                    },
+                    memory_usage_bytes: if gpu_info_valid!(
+                        nvtop_proc,
+                        GpuInfoProcessInfoValid::GpuMemoryUsageValid
+                    ) {
+                        Some(nvtop_proc.gpu_memory_usage)
+                    } else {
+                        None
+                    },
+                    gpu_usage_percent: if gpu_info_valid!(
+                        nvtop_proc,
+                        GpuInfoProcessInfoValid::GpuUsageValid
+                    ) {
+                        Some(nvtop_proc.gpu_usage as f32)
+                    } else {
+                        None
+                    },
+                    encode_usage_percent: if gpu_info_valid!(
+                        nvtop_proc,
+                        GpuInfoProcessInfoValid::EncodeUsageValid
+                    ) {
+                        Some(nvtop_proc.encode_usage as f32)
+                    } else {
+                        None
+                    },
+                    decode_usage_percent: if gpu_info_valid!(
+                        nvtop_proc,
+                        GpuInfoProcessInfoValid::DecodeUsageValid
+                    ) {
+                        Some(nvtop_proc.decode_usage as f32)
+                    } else {
+                        None
+                    },
+                };
+                gpu.processes.insert(nvtop_proc.pid as u32, process);
             }
         }
     }

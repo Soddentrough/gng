@@ -113,7 +113,7 @@ where
             s.spawn(|_| self.disks.refresh());
             s.spawn(|_| self.fans.refresh());
             s.spawn(|_| self.memory.refresh());
-            s.spawn(|_| self.gpus.refresh(&self.processes.local_cache));
+            s.spawn(|_| self.gpus.refresh());
             s.spawn(|_| self.network.refresh());
             s.spawn(|_| self.services.refresh());
         });
@@ -137,8 +137,7 @@ where
     }
 
     pub fn refresh_gpus_async(&'static self) {
-        self.gpus
-            .refresh_async(&self.thread_pool, &self.processes.local_cache);
+        self.gpus.refresh_async(&self.thread_pool);
     }
 
     pub fn refresh_memory_async(&'static self) {
@@ -150,23 +149,12 @@ where
     }
 
     pub fn refresh_processes_async(&'static self) {
-        self.processes.refresh_async(&self.thread_pool);
+        self.processes
+            .refresh_async(&self.thread_pool, &self.gpus.local_cache);
     }
 
     pub fn refresh_services_async(&'static self) {
         self.services.refresh_async(&self.thread_pool);
-    }
-
-    pub fn refresh_async(&'static self) {
-        self.refresh_apps_async();
-        self.refresh_cpu_async();
-        self.refresh_disks_async();
-        self.refresh_fans_async();
-        self.refresh_gpus_async();
-        self.refresh_memory_async();
-        self.refresh_network_async();
-        self.refresh_processes_async();
-        self.refresh_services_async();
     }
 
     pub fn apps(&self) -> Vec<App> {
@@ -180,6 +168,7 @@ where
     pub fn disks(&self) -> Vec<types::disks::Disk> {
         self.disks.local_cache.lock().clone()
     }
+
     pub fn eject_disk(&self, id: &str) -> std::result::Result<(), DisksResponseErrorEjectFailed> {
         self.disks
             .disk_manager

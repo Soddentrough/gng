@@ -24,10 +24,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::Mutex;
 use rayon::ThreadPool;
 
-use crate::processes::Process;
-
 pub type ApiVersion = types::gpus::ApiVersion;
 pub type OpenGLVariant = types::gpus::OpenGlVariant;
+pub type ProcessKind = types::gpus::process::Kind;
+pub type Process = types::gpus::Process;
 
 pub type Gpu = types::gpus::Gpu;
 
@@ -42,7 +42,7 @@ pub trait GpuCache {
     where
         Self: Sized;
 
-    fn refresh(&mut self, processes: &Mutex<HashMap<u32, Process>>);
+    fn refresh(&mut self);
     fn cached_entries(&self) -> &HashMap<String, Gpu>;
 }
 
@@ -67,17 +67,13 @@ where
         }
     }
 
-    pub fn refresh(&self, processes: &'static Mutex<HashMap<u32, Process>>) {
+    pub fn refresh(&self) {
         let mut gpus = self.gpus.lock();
-        gpus.refresh(processes);
+        gpus.refresh();
         *self.local_cache.lock() = gpus.cached_entries().clone();
     }
 
-    pub fn refresh_async(
-        &'static self,
-        thread_pool: &ThreadPool,
-        processes: &'static Mutex<HashMap<u32, Process>>,
-    ) {
+    pub fn refresh_async(&'static self, thread_pool: &ThreadPool) {
         if self.refreshing.fetch_or(true, Ordering::AcqRel) {
             return;
         }
@@ -85,7 +81,7 @@ where
         thread_pool.spawn(move || {
             let start = std::time::Instant::now();
 
-            self.refresh(processes);
+            self.refresh();
             self.refreshing.store(false, Ordering::Release);
 
             log::debug!("PERF: Refreshed GPU information in {:?}", start.elapsed());

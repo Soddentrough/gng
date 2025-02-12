@@ -34,6 +34,20 @@ message ApiVersion {
   optional uint32 patch = 3;
 }
 
+message Process {
+  enum Kind {
+    Graphical = 0;
+    Compute = 1;
+    GraphicalCompute = 2;
+  }
+
+  optional Kind kind = 1;
+  optional uint64 memory_usage_bytes = 2;
+  optional float gpu_usage_percent = 3;
+  optional float encode_usage_percent = 4;
+  optional float decode_usage_percent = 5;
+}
+
 message Gpu {
   required string id = 1;
   optional string device_name = 2;
@@ -64,6 +78,7 @@ message Gpu {
   optional ApiVersion opencl_version = 27;
   optional ApiVersion cuda_version = 28;
   required bool encode_decode_shared = 32;
+  map<uint32, Process> processes = 33;
 }
 
 message GpusRequest {}

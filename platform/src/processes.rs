@@ -21,8 +21,10 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::gpus::Gpu;
 use parking_lot::Mutex;
 use rayon::ThreadPool;
+use types::gpus;
 
 pub type ProcessState = types::processes::ProcessState;
 pub type ProcessUsageStats = types::processes::ProcessUsageStats;
@@ -70,7 +72,11 @@ where
         *self.local_cache.lock() = processes.cached_entries().clone();
     }
 
-    pub fn refresh_async(&'static self, thread_pool: &ThreadPool) {
+    pub fn refresh_async(
+        &'static self,
+        thread_pool: &ThreadPool,
+        gpus: &'static Mutex<HashMap<String, Gpu>>,
+    ) {
         if self.refreshing.fetch_or(true, Ordering::AcqRel) {
             return;
         }
@@ -79,6 +85,23 @@ where
             let start = std::time::Instant::now();
 
             self.refresh();
+            {
+                let gpu_processes = gpus
+                    .lock()
+                    .values()
+                    .map(|gpu| gpu.processes.clone())
+                    .flatten()
+                    .collect::<HashMap<u32, gpus::Process>>();
+                let mut processes = self.local_cache.lock();
+                for (pid, process) in processes.iter_mut() {
+                    if let Some(gpu_process) = gpu_processes.get(pid) {
+                        process.usage_stats.gpu_usage =
+                            gpu_process.gpu_usage_percent.unwrap_or(0.0);
+                        process.usage_stats.gpu_memory_usage =
+                            gpu_process.memory_usage_bytes.unwrap_or(0) as f32;
+                    }
+                }
+            }
             self.refreshing.store(false, Ordering::Release);
 
             log::debug!("PERF: Refreshed processes in {:?}", start.elapsed());
