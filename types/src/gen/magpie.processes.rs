@@ -7,16 +7,16 @@
 pub struct ProcessUsageStats {
     #[prost(float, required, tag="1")]
     pub cpu_usage: f32,
-    #[prost(float, required, tag="2")]
-    pub memory_usage: f32,
+    #[prost(uint64, required, tag="2")]
+    pub memory_usage: u64,
     #[prost(float, required, tag="3")]
     pub disk_usage: f32,
     #[prost(float, required, tag="4")]
     pub network_usage: f32,
     #[prost(float, required, tag="5")]
     pub gpu_usage: f32,
-    #[prost(float, required, tag="6")]
-    pub gpu_memory_usage: f32,
+    #[prost(uint64, required, tag="6")]
+    pub gpu_memory_usage: u64,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

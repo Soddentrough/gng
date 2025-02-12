@@ -24,7 +24,6 @@ use std::sync::RwLock;
 use std::sync::{Arc, OnceLock};
 
 use magpie_platform::gpus::{Gpu, Process, ProcessKind};
-use magpie_platform::Mutex;
 
 use crate::gpu_info_valid;
 use crate::gpus::nvtop::GpuProcessType;

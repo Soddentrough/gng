@@ -24,7 +24,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::gpus::Gpu;
 use parking_lot::Mutex;
 use rayon::ThreadPool;
-use types::gpus;
 
 pub type ProcessState = types::processes::ProcessState;
 pub type ProcessUsageStats = types::processes::ProcessUsageStats;
@@ -98,7 +97,7 @@ where
                             process.usage_stats.gpu_usage +=
                                 gpu_process.gpu_usage_percent.unwrap_or(0.0);
                             process.usage_stats.gpu_memory_usage +=
-                                gpu_process.memory_usage_bytes.unwrap_or(0) as f32;
+                                gpu_process.memory_usage_bytes.unwrap_or(0);
                         }
                     }
                 }

@@ -40,11 +40,11 @@ enum ProcessState {
 
 message ProcessUsageStats {
   required float cpu_usage = 1;
-  required float memory_usage = 2;
+  required uint64 memory_usage = 2;
   required float disk_usage = 3;
   required float network_usage = 4;
   required float gpu_usage = 5;
-  required float gpu_memory_usage = 6;
+  required uint64 gpu_memory_usage = 6;
 }
 
 message Process {
