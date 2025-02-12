@@ -183,7 +183,6 @@ struct Package {
 }
 
 fn build_nvtop(src_dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = pkg_config::Config::new().probe("egl")?;
     let _ = pkg_config::Config::new().probe("gbm")?;
 
     let libdrm = pkg_config::Config::new()

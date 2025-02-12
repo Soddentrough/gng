@@ -270,7 +270,7 @@ checksum = "8d82cb332cdfaed17ae235a638438ac4d4839913cc2af585c3c6746e8f8bee1a"
 dependencies = [
  "addr2line",
  "cfg-if",
- "libc 0.2.169",
+ "libc",
  "miniz_oxide",
  "object",
  "rustc-demangle",
@@ -374,7 +374,7 @@ dependencies = [
  "hex",
  "ignore",
  "jobserver",
- "libc 0.2.169",
+ "libc",
  "miow",
  "same-file",
  "sha2",
@@ -477,7 +477,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b55271e5c8c478ad3f38ad24ef34923091e0548492a266d19b3c0b4d82574c63"
 dependencies = [
  "core-foundation-sys",
- "libc 0.2.169",
+ "libc",
 ]
 
 [[package]]
@@ -492,7 +492,7 @@ version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
 dependencies = [
- "libc 0.2.169",
+ "libc",
 ]
 
 [[package]]
@@ -559,7 +559,7 @@ dependencies = [
  "bytemuck",
  "drm-ffi",
  "drm-fourcc",
- "libc 0.2.169",
+ "libc",
  "rustix",
 ]
 
@@ -585,18 +585,8 @@ version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bafb66c8dbc944d69e15cfcc661df7e703beffbaec8bd63151368b06c5f9858c"
 dependencies = [
- "libc 0.2.169",
+ "libc",
  "linux-raw-sys 0.6.5",
-]
-
-[[package]]
-name = "egl"
-version = "0.2.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a373bc9844200b1ff15bd1b245931d1c20d09d06e4ec09f361171f29a4b0752d"
-dependencies = [
- "khronos",
- "libc 0.2.169",
 ]
 
 [[package]]
@@ -667,7 +657,7 @@ version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33d852cb9b869c2a9b3df2f71a3074817f01e1844f839a144f5fcef059a4eb5d"
 dependencies = [
- "libc 0.2.169",
+ "libc",
  "windows-sys 0.59.0",
 ]
 
@@ -717,7 +707,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35c0522e981e68cbfa8c3f978441a5f34b30b96e146b33cd3359176b50fe8586"
 dependencies = [
  "cfg-if",
- "libc 0.2.169",
+ "libc",
  "libredox",
  "windows-sys 0.59.0",
 ]
@@ -806,7 +796,7 @@ dependencies = [
  "drm",
  "drm-fourcc",
  "gbm-sys",
- "libc 0.2.169",
+ "libc",
 ]
 
 [[package]]
@@ -815,7 +805,7 @@ version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c13a5f2acc785d8fb6bf6b7ab6bfb0ef5dad4f4d97e8e70bb8e470722312f76f"
 dependencies = [
- "libc 0.2.169",
+ "libc",
 ]
 
 [[package]]
@@ -835,7 +825,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c4567c8db10ae91089c99af84c68c38da3ec2f087c3f82960bcdbf3656b6f4d7"
 dependencies = [
  "cfg-if",
- "libc 0.2.169",
+ "libc",
  "wasi 0.11.0+wasi-snapshot-preview1",
 ]
 
@@ -846,7 +836,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "43a49c392881ce6d5c3b8cb70f98717b7c07aabbdff06687b9030dbfbe2725f8"
 dependencies = [
  "cfg-if",
- "libc 0.2.169",
+ "libc",
  "wasi 0.13.3+wasi-0.2.2",
  "windows-targets 0.52.6",
 ]
@@ -1008,16 +998,17 @@ version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48d1dbcbbeb6a7fec7e059840aa538bd62aaccf972c7346c4d9d2059312853d0"
 dependencies = [
- "libc 0.2.169",
+ "libc",
 ]
 
 [[package]]
-name = "khronos"
-version = "0.1.2"
+name = "khronos-egl"
+version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0711aaa80e6ba6eb1fa8978f1f46bfcb38ceb2f3f33f3736efbff39dac89f50"
+checksum = "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76"
 dependencies = [
- "libc 0.1.12",
+ "libc",
+ "libloading",
 ]
 
 [[package]]
@@ -1025,12 +1016,6 @@ name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
-
-[[package]]
-name = "libc"
-version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e32a70cf75e5846d53a673923498228bbec6a8624708a9ea5645f075d6276122"
 
 [[package]]
 name = "libc"
@@ -1055,7 +1040,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c0ff37bd590ca25063e35af745c343cb7a0271906fb7b37e4813e8f79f00268d"
 dependencies = [
  "bitflags",
- "libc 0.2.169",
+ "libc",
  "redox_syscall",
 ]
 
@@ -1117,7 +1102,7 @@ version = "1.0.0"
 dependencies = [
  "clap",
  "env_logger",
- "libc 0.2.169",
+ "libc",
  "log",
  "magpie-platform",
  "magpie-platform-linux",
@@ -1149,11 +1134,11 @@ dependencies = [
  "cargo-util",
  "cc",
  "drm",
- "egl",
  "flate2",
  "gbm",
  "glob",
- "libc 0.2.169",
+ "khronos-egl",
+ "libc",
  "libloading",
  "log",
  "magpie-platform",
@@ -1189,7 +1174,7 @@ version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "62bb907fe88d54d8d9ce32a3cceab4218ed2f6b7d35617cafe9adf84e43919cb"
 dependencies = [
- "libc 0.2.169",
+ "libc",
 ]
 
 [[package]]
@@ -1231,7 +1216,7 @@ version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2886843bf800fba2e3377cff24abf6379b4c4d5c6681eaf9ea5b0d15090450bd"
 dependencies = [
- "libc 0.2.169",
+ "libc",
  "wasi 0.11.0+wasi-snapshot-preview1",
  "windows-sys 0.52.0",
 ]
@@ -1260,7 +1245,7 @@ dependencies = [
  "bitflags",
  "cfg-if",
  "cfg_aliases",
- "libc 0.2.169",
+ "libc",
  "memoffset",
 ]
 
@@ -1375,7 +1360,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e401f977ab385c9e4e3ab30627d6f26d00e2c73eef317493c4ec6d468726cf8"
 dependencies = [
  "cfg-if",
- "libc 0.2.169",
+ "libc",
  "redox_syscall",
  "smallvec",
  "windows-targets 0.52.6",
@@ -1612,7 +1597,7 @@ dependencies = [
  "cc",
  "cfg-if",
  "getrandom 0.2.15",
- "libc 0.2.169",
+ "libc",
  "spin",
  "untrusted",
  "windows-sys 0.52.0",
@@ -1646,7 +1631,7 @@ checksum = "fdb5bc1ae2baa591800df16c9ca78619bf65c0488b41b96ccec5d11220d8c154"
 dependencies = [
  "bitflags",
  "errno",
- "libc 0.2.169",
+ "libc",
  "linux-raw-sys 0.4.15",
  "windows-sys 0.59.0",
 ]
@@ -1800,7 +1785,7 @@ version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8621587d4798caf8eb44879d42e56b9a93ea5dcd315a6487c357130095b62801"
 dependencies = [
- "libc 0.2.169",
+ "libc",
  "signal-hook-registry",
 ]
 
@@ -1810,7 +1795,7 @@ version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a9e9e0b4211b72e7b8b6e85c807d36c212bdb33ea8587f7569562a84df5465b1"
 dependencies = [
- "libc 0.2.169",
+ "libc",
 ]
 
 [[package]]
@@ -1834,7 +1819,7 @@ version = "0.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c970269d99b64e60ec3bd6ad27270092a5394c4e309314b18ae3fe575695fbe8"
 dependencies = [
- "libc 0.2.169",
+ "libc",
  "windows-sys 0.52.0",
 ]
 
@@ -1902,7 +1887,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4fc858248ea01b66f19d8e8a6d55f41deaf91e9d495246fd01368d99935c6c01"
 dependencies = [
  "core-foundation-sys",
- "libc 0.2.169",
+ "libc",
  "memchr",
  "ntapi",
  "rayon",
@@ -1916,7 +1901,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c65998313f8e17d0d553d28f91a0df93e4dbbbf770279c7bc21ca0f09ea1a1f6"
 dependencies = [
  "filetime",
- "libc 0.2.169",
+ "libc",
  "xattr",
 ]
 
@@ -2000,7 +1985,7 @@ checksum = "3d61fa4ffa3de412bfea335c6ecff681de2b609ba3c77ef3e00e521813a9ed9e"
 dependencies = [
  "backtrace",
  "bytes",
- "libc 0.2.169",
+ "libc",
  "mio",
  "pin-project-lite",
  "signal-hook-registry",
@@ -2484,7 +2469,7 @@ version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e105d177a3871454f754b33bb0ee637ecaaac997446375fd3e5d43a2ed00c909"
 dependencies = [
- "libc 0.2.169",
+ "libc",
  "linux-raw-sys 0.4.15",
  "rustix",
 ]
@@ -2495,7 +2480,7 @@ version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec1cdab258fb55c0da61328dc52c8764709b249011b2cad0454c72f0bf10a1f6"
 dependencies = [
- "libc 0.2.169",
+ "libc",
  "windows-sys 0.59.0",
 ]
 

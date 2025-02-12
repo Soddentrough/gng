@@ -28,10 +28,10 @@ use nix::libc::c_void;
 
 use magpie_platform::gpus::{ApiVersion, OpenGLVariant};
 
-const EGL_CONTEXT_MAJOR_VERSION_KHR: egl::EGLint = 0x3098;
-const EGL_CONTEXT_MINOR_VERSION_KHR: egl::EGLint = 0x30FB;
-const EGL_PLATFORM_GBM_KHR: egl::EGLenum = 0x31D7;
-const EGL_OPENGL_ES3_BIT: egl::EGLint = 0x0040;
+const EGL_CONTEXT_MAJOR_VERSION_KHR: egl::Int = 0x3098;
+const EGL_CONTEXT_MINOR_VERSION_KHR: egl::Int = 0x30FB;
+const EGL_PLATFORM_GBM_KHR: egl::Enum = 0x31D7;
+const EGL_OPENGL_ES3_BIT: egl::Int = 0x0040;
 
 struct DrmDevice(std::fs::File);
 
@@ -49,41 +49,70 @@ impl From<std::fs::File> for DrmDevice {
 
 impl drm::Device for DrmDevice {}
 
-#[allow(non_snake_case)]
-fn get_platform_display(dev: &gbm::Device<DrmDevice>) -> egl::EGLDisplay {
-    static EGL_GET_PLATFORM_DISPLAY_FN: OnceLock<
-        Option<extern "C" fn(egl::EGLenum, *mut c_void, *const egl::EGLint) -> egl::EGLDisplay>,
-    > = OnceLock::new();
+fn egl() -> Option<&'static egl::DynamicInstance<egl::EGL1_2>> {
+    static EGL: OnceLock<Option<egl::DynamicInstance<egl::EGL1_2>>> = OnceLock::new();
+    EGL.get_or_init(|| {
+        let lib_egl_so = match unsafe { libloading::Library::new("libEGL.so.1") } {
+            Ok(lib) => lib,
+            Err(e) => {
+                log::error!("Failed to load libEGL.so.1: {e}");
+                return None;
+            }
+        };
 
-    let egl_get_platform_display = EGL_GET_PLATFORM_DISPLAY_FN.get_or_init(|| {
-        let eglGetPlatformDisplayEXT =
-            egl::get_proc_address("eglGetPlatformDisplayEXT") as *const c_void;
-        if !eglGetPlatformDisplayEXT.is_null() {
-            Some(unsafe { std::mem::transmute(eglGetPlatformDisplayEXT) })
-        } else {
-            let eglGetPlatformDisplay =
-                egl::get_proc_address("eglGetPlatformDisplay") as *const c_void;
-            if !eglGetPlatformDisplay.is_null() {
-                Some(unsafe { std::mem::transmute(eglGetPlatformDisplay) })
-            } else {
+        match unsafe { egl::DynamicInstance::<egl::EGL1_2>::load_required_from(lib_egl_so) } {
+            Ok(egl) => Some(egl),
+            Err(e) => {
+                log::error!("Failed to load EGL functions: {e}");
                 None
             }
         }
+    })
+    .as_ref()
+}
+
+#[allow(non_snake_case)]
+fn egl_display(
+    dev: &gbm::Device<DrmDevice>,
+    egl: &'static egl::DynamicInstance<egl::EGL1_2>,
+) -> Option<egl::Display> {
+    static EGL_GET_PLATFORM_DISPLAY_FN: OnceLock<
+        Option<extern "C" fn(egl::Enum, *mut c_void, *const egl::Int) -> egl::EGLDisplay>,
+    > = OnceLock::new();
+
+    let egl_get_platform_display = EGL_GET_PLATFORM_DISPLAY_FN.get_or_init(|| {
+        let eglGetPlatformDisplayEXT = egl.get_proc_address("eglGetPlatformDisplayEXT");
+        if let Some(eglGetPlatformDisplayEXT) = eglGetPlatformDisplayEXT {
+            return Some(unsafe { std::mem::transmute(eglGetPlatformDisplayEXT) });
+        };
+
+        let eglGetPlatformDisplay = egl.get_proc_address("eglGetPlatformDisplay");
+        if let Some(eglGetPlatformDisplay) = eglGetPlatformDisplay {
+            return Some(unsafe { std::mem::transmute(eglGetPlatformDisplay) });
+        };
+
+        None
     });
 
     if let Some(egl_get_platform_display) = egl_get_platform_display {
-        egl_get_platform_display(
-            EGL_PLATFORM_GBM_KHR,
-            dev.as_raw() as *mut c_void,
-            std::ptr::null(),
-        )
+        unsafe {
+            Some(egl::Display::from_ptr(egl_get_platform_display(
+                EGL_PLATFORM_GBM_KHR,
+                dev.as_raw() as *mut c_void,
+                std::ptr::null(),
+            )))
+        }
     } else {
-        egl::get_display(dev.as_raw() as *mut c_void).map_or(std::ptr::null_mut(), |d| d)
+        unsafe { egl.get_display(dev.as_raw() as *mut c_void) }
     }
 }
 
 pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, ApiVersion)> {
     const DRI_PATH_LEN: usize = "/dev/dri/by-path/pci-".len() + 16 + "card".len();
+
+    let Some(egl) = egl() else {
+        return None;
+    };
 
     let pci_id = match ArrayString::<16>::from(pci_id) {
         Ok(id) => id,
@@ -141,30 +170,29 @@ pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, A
 
     let gbm_device = match gbm::Device::new(DrmDevice::from(dri_file)) {
         Err(e) => {
-            log::error!("Failed to get OpenGL information: {}", e);
+            log::error!("Failed to get OpenGL information: {e}");
             return None;
         }
         Ok(gbm_device) => gbm_device,
     };
 
-    let egl_display = get_platform_display(&gbm_device);
-    if egl_display.is_null() {
+    let Some(egl_display) = egl_display(&gbm_device, egl) else {
         log::error!(
-            "Failed to get OpenGL information: Failed to initialize an EGL display ({:X})",
-            egl::get_error()
+            "Failed to get OpenGL information: Failed to initialize an EGL display: {:?}",
+            egl.get_error()
         );
         return None;
-    }
+    };
 
-    let mut egl_major = 0;
-    let mut egl_minor = 0;
-    if !egl::initialize(egl_display, &mut egl_major, &mut egl_minor) {
-        log::error!(
-            "Failed to get OpenGL information: Failed to initialize an EGL display ({:X})",
-            egl::get_error()
-        );
-        return None;
-    }
+    let (egl_major, egl_minor) = match egl.initialize(egl_display) {
+        Ok(ver) => ver,
+        Err(e) => {
+            log::error!(
+                "Failed to get OpenGL information: Failed to initialize an EGL display: {e:?}",
+            );
+            return None;
+        }
+    };
 
     if egl_major < 1 || (egl_major == 1 && egl_minor < 4) {
         log::error!(
@@ -173,87 +201,76 @@ pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, A
         return None;
     }
 
-    let mut gl_api = egl::EGL_OPENGL_API;
-    if !egl::bind_api(gl_api) {
-        gl_api = egl::EGL_OPENGL_ES_API;
-        if !egl::bind_api(gl_api) {
-            log::error!(
-                "Failed to get OpenGL information: Failed to bind an EGL API ({:X})",
-                egl::get_error()
-            );
+    let mut gl_api = egl::OPENGL_API;
+    if egl.bind_api(gl_api).is_err() {
+        gl_api = egl::OPENGL_ES_API;
+        if let Err(error) = egl.bind_api(gl_api) {
+            log::error!("Failed to get OpenGL information: Failed to bind an EGL API: {error:?}",);
             return None;
         }
     }
 
-    let egl_config = if gl_api == egl::EGL_OPENGL_ES_API {
-        let mut config_attribs = [
-            egl::EGL_SURFACE_TYPE,
-            egl::EGL_WINDOW_BIT,
-            egl::EGL_RENDERABLE_TYPE,
-            EGL_OPENGL_ES3_BIT,
-            egl::EGL_NONE,
-        ];
-
-        let mut egl_config = egl::choose_config(egl_display, &config_attribs, 1);
-        if egl_config.is_some() {
-            egl_config
-        } else {
-            config_attribs[3] = egl::EGL_OPENGL_ES2_BIT;
-            egl_config = egl::choose_config(egl_display, &config_attribs, 1);
-            if egl_config.is_some() {
-                egl_config
-            } else {
-                config_attribs[3] = egl::EGL_OPENGL_ES_BIT;
-                egl::choose_config(egl_display, &config_attribs, 1)
+    let mut egl_configs = Vec::with_capacity(10);
+    let error = if gl_api == egl::OPENGL_ES_API {
+        let mut error = None;
+        for es_bit in [EGL_OPENGL_ES3_BIT, egl::OPENGL_ES2_BIT, egl::OPENGL_ES_BIT] {
+            let attrs = [
+                egl::SURFACE_TYPE,
+                egl::WINDOW_BIT,
+                egl::RENDERABLE_TYPE,
+                es_bit,
+                egl::NONE,
+            ];
+            match egl.choose_config(egl_display, &attrs, &mut egl_configs) {
+                Ok(()) => break,
+                Err(e) => error = Some(e),
             }
         }
+        error
     } else {
-        let config_attribs = [
-            egl::EGL_SURFACE_TYPE,
-            egl::EGL_WINDOW_BIT,
-            egl::EGL_RENDERABLE_TYPE,
-            egl::EGL_OPENGL_BIT,
-            egl::EGL_NONE,
+        let attrs = [
+            egl::SURFACE_TYPE,
+            egl::WINDOW_BIT,
+            egl::RENDERABLE_TYPE,
+            egl::OPENGL_BIT,
+            egl::NONE,
         ];
-
-        egl::choose_config(egl_display, &config_attribs, 1)
+        egl.choose_config(egl_display, &attrs, &mut egl_configs)
+            .err()
     };
 
-    if egl_config.is_none() {
-        return None;
-    }
-    let egl_config = match egl_config {
-        Some(ec) => ec,
-        None => {
+    let egl_config = match (egl_configs.drain(..).next(), error) {
+        (Some(egl_config), _) => egl_config,
+        (None, Some(error)) => {
             log::error!(
-                "Failed to get OpenGL information: Failed to choose an EGL config ({:X})",
-                egl::get_error()
+                "Failed to get OpenGL information: Failed to choose an EGL config: {error:?}",
+            );
+            return None;
+        }
+        (None, None) => {
+            log::error!(
+                "Failed to get OpenGL information: Failed to choose an EGL config: Unknown error",
             );
             return None;
         }
     };
 
-    let mut ver_major = if gl_api == egl::EGL_OPENGL_API { 4 } else { 3 };
-    let mut ver_minor = if gl_api == egl::EGL_OPENGL_API { 6 } else { 0 };
+    let mut ver_major = if gl_api == egl::OPENGL_API { 4 } else { 3 };
+    let mut ver_minor = if gl_api == egl::OPENGL_API { 6 } else { 0 };
 
     let mut context_attribs = [
         EGL_CONTEXT_MAJOR_VERSION_KHR,
         ver_major,
         EGL_CONTEXT_MINOR_VERSION_KHR,
         ver_minor,
-        egl::EGL_NONE,
+        egl::NONE,
     ];
 
     let mut egl_context;
     loop {
-        egl_context = egl::create_context(
-            egl_display,
-            egl_config,
-            egl::EGL_NO_CONTEXT,
-            &context_attribs,
-        );
+        egl_context = egl.create_context(egl_display, egl_config, None, &context_attribs);
 
-        if egl_context.is_some() || (ver_major == 1 && ver_minor == 0) {
+        if egl_context.is_ok() || (ver_major == 1 && ver_minor == 0) {
             break;
         }
 
@@ -269,18 +286,17 @@ pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, A
     }
 
     match egl_context {
-        Some(ec) => egl::destroy_context(egl_display, ec),
-        None => {
+        Ok(ec) => _ = egl.destroy_context(egl_display, ec),
+        Err(e) => {
             log::error!(
-                "Failed to get OpenGL information: Failed to create an EGL context ({:X})",
-                egl::get_error()
+                "Failed to get OpenGL information: Failed to create an EGL context: {e:?})",
             );
             return None;
         }
     };
 
     Some((
-        if gl_api != egl::EGL_OPENGL_API {
+        if gl_api != egl::OPENGL_API {
             OpenGLVariant::OpenGles
         } else {
             OpenGLVariant::OpenGl

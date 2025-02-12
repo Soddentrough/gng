@@ -1,5 +1,4 @@
 libdrm = dependency('libdrm', method : 'pkg-config', required : true)
-libegl = dependency('egl', method : 'pkg-config', required : true)
 libgbm = dependency('gbm', method : 'pkg-config', required : true)
 libudev = dependency('libudev', method : 'pkg-config', required : true)
 
