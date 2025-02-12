@@ -90,15 +90,16 @@ where
                     .lock()
                     .values()
                     .map(|gpu| gpu.processes.clone())
-                    .flatten()
-                    .collect::<HashMap<u32, gpus::Process>>();
+                    .collect::<Vec<_>>();
                 let mut processes = self.local_cache.lock();
                 for (pid, process) in processes.iter_mut() {
-                    if let Some(gpu_process) = gpu_processes.get(pid) {
-                        process.usage_stats.gpu_usage =
-                            gpu_process.gpu_usage_percent.unwrap_or(0.0);
-                        process.usage_stats.gpu_memory_usage =
-                            gpu_process.memory_usage_bytes.unwrap_or(0) as f32;
+                    for gpu in &gpu_processes {
+                        if let Some(gpu_process) = gpu.get(pid) {
+                            process.usage_stats.gpu_usage +=
+                                gpu_process.gpu_usage_percent.unwrap_or(0.0);
+                            process.usage_stats.gpu_memory_usage +=
+                                gpu_process.memory_usage_bytes.unwrap_or(0) as f32;
+                        }
                     }
                 }
             }
