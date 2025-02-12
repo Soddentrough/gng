@@ -29,7 +29,9 @@ use crate::gpus::GpusRequest;
 use crate::ipc::request::Body;
 use crate::memory::{memory_request, MemoryRequest};
 use crate::network::ConnectionsRequest;
-use crate::processes::ProcessesRequest;
+use crate::processes::{
+    processes_request, KillProcessesRequest, ProcessesRequest, TerminateProcessesRequest,
+};
 use crate::services::{
     services_request, RequestServiceDisable, RequestServiceEnable, RequestServiceLogs,
     RequestServiceRestart, RequestServiceStart, RequestServiceStop, ServicesRequest,
@@ -103,7 +105,29 @@ pub fn req_get_connections() -> Request {
 
 pub fn req_get_processes() -> Request {
     Request {
-        body: Some(Body::GetProcesses(ProcessesRequest {})),
+        body: Some(Body::GetProcesses(ProcessesRequest {
+            request: Some(processes_request::Request::ProcessMap(Default::default())),
+        })),
+    }
+}
+
+pub fn req_terminate_processes(pids: Vec<u32>) -> Request {
+    Request {
+        body: Some(Body::GetProcesses(ProcessesRequest {
+            request: Some(processes_request::Request::Terminate(
+                TerminateProcessesRequest { pids },
+            )),
+        })),
+    }
+}
+
+pub fn req_kill_processes(pids: Vec<u32>) -> Request {
+    Request {
+        body: Some(Body::GetProcesses(ProcessesRequest {
+            request: Some(processes_request::Request::Kill(KillProcessesRequest {
+                pids,
+            })),
+        })),
     }
 }
 

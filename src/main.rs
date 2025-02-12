@@ -107,7 +107,7 @@ fn handle_request(request_data: &[u8], socket: nng::nng_socket) {
             RequestBody::GetGpus(_) => gpus::handle_request(),
             RequestBody::GetMemory(req) => memory::handle_request(req.kind()),
             RequestBody::GetConnections(_) => network::handle_request(),
-            RequestBody::GetProcesses(_) => processes::handle_request(),
+            RequestBody::GetProcesses(req) => processes::handle_request(req.request),
             RequestBody::GetServices(req) => services::handle_request(req.request),
         }
     } else {

@@ -89,12 +89,11 @@ pub fn handle_request(kind: Option<DisksRequestKind>) -> nng::Buffer {
         }
     };
 
-    response.encoded_len();
     let mut buffer = nng::Buffer::new(response.encoded_len());
     response.encode_raw(&mut buffer);
 
     log::debug!(
-        "PERF:{dbg_request_name} (disks) loaded and serialized in {:?}",
+        "PERF: {dbg_request_name} (disks) loaded and serialized in {:?}",
         start.elapsed()
     );
 

@@ -45,15 +45,49 @@ pub struct Process {
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::derive_partial_eq_without_eq)]
-#[derive(Clone, Copy, PartialEq, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct TerminateProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct KillProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ProcessesRequest {
+    #[prost(oneof="processes_request::Request", tags="1, 2, 3")]
+    pub request: ::core::option::Option<processes_request::Request>,
+}
+/// Nested message and enum types in `ProcessesRequest`.
+pub mod processes_request {
+    #[derive(serde::Serialize, serde::Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    #[derive(strum::EnumIter)]
+    #[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Request {
+        #[prost(message, tag="1")]
+        ProcessMap(super::super::common::Empty),
+        #[prost(message, tag="2")]
+        Terminate(super::TerminateProcessesRequest),
+        #[prost(message, tag="3")]
+        Kill(super::KillProcessesRequest),
+    }
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::derive_partial_eq_without_eq)]
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ProcessesResponse {
-    #[prost(oneof="processes_response::Response", tags="1, 2")]
+    #[prost(oneof="processes_response::Response", tags="1, 2, 3")]
     pub response: ::core::option::Option<processes_response::Response>,
 }
 /// Nested message and enum types in `ProcessesResponse`.
@@ -75,6 +109,8 @@ pub mod processes_response {
         #[prost(message, tag="1")]
         Processes(ProcessMap),
         #[prost(message, tag="2")]
+        TermKill(super::super::common::Empty),
+        #[prost(message, tag="3")]
         Error(super::ProcessesResponseError),
     }
 }

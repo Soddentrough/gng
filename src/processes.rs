@@ -20,32 +20,68 @@
 
 use std::time::Instant;
 
-use prost::Message;
-
 use magpie_platform::ipc::{Response, ResponseBody};
-use magpie_platform::processes::{ProcessMap, ProcessResponseKind, ProcessesResponse};
+use magpie_platform::processes::{
+    ProcessMap, ProcessesRequestKind, ProcessesResponse, ProcessesResponseError,
+    ProcessesResponseKind,
+};
+use prost::Message;
 
 use crate::{data_cache, nng};
 
-pub fn handle_request() -> nng::Buffer {
+pub fn handle_request(kind: Option<ProcessesRequestKind>) -> nng::Buffer {
     let start = Instant::now();
 
     let cache = data_cache();
-    let process_map = cache.processes();
 
-    let response = Response {
-        body: Some(ResponseBody::Processes(ProcessesResponse {
-            response: Some(ProcessResponseKind::Processes(ProcessMap {
-                processes: process_map,
-            })),
-        })),
+    let dbg_request_name;
+
+    let response = match kind {
+        Some(ProcessesRequestKind::ProcessMap(..)) => {
+            dbg_request_name = "ProcessMap";
+            let disks = cache.processes();
+            Response {
+                body: Some(ResponseBody::Processes(ProcessesResponse {
+                    response: Some(ProcessesResponseKind::Processes(ProcessMap {
+                        processes: disks,
+                    })),
+                })),
+            }
+        }
+        Some(ProcessesRequestKind::Terminate(mut req)) => {
+            dbg_request_name = "Terminate";
+            cache.terminate_processes(std::mem::take(&mut req.pids));
+            Response {
+                body: Some(ResponseBody::Processes(ProcessesResponse {
+                    response: Some(ProcessesResponseKind::TermKill(Default::default())),
+                })),
+            }
+        }
+        Some(ProcessesRequestKind::Kill(mut req)) => {
+            dbg_request_name = "Kill";
+            cache.kill_processes(std::mem::take(&mut req.pids));
+            Response {
+                body: Some(ResponseBody::Processes(ProcessesResponse {
+                    response: Some(ProcessesResponseKind::TermKill(Default::default())),
+                })),
+            }
+        }
+        _ => {
+            dbg_request_name = "Unknown";
+            log::error!("Invalid or empty request: {:?}", kind);
+            Response {
+                body: Some(ResponseBody::Processes(ProcessesResponse {
+                    response: Some(ProcessesResponseKind::Error(ProcessesResponseError {})),
+                })),
+            }
+        }
     };
 
     let mut buffer = nng::Buffer::new(response.encoded_len());
     response.encode_raw(&mut buffer);
 
     log::debug!(
-        "PERF: Processes loaded and serialized in {:?}",
+        "PERF: {dbg_request_name} (processes) loaded and serialized in {:?}",
         start.elapsed()
     );
 

@@ -43,6 +43,7 @@ impl magpie_platform::DataCacheTypes for DataCacheTypes {
     type MemoryCache = memory::MemoryCache;
     type NetworkCache = network::NetworkCache;
     type ProcessCache = processes::ProcessCache;
+    type ProcessManager = processes::ProcessManager;
     type ServiceCache = services::ServiceCache;
     type ServicesManager = services::ServiceManager;
 }

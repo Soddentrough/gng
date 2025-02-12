@@ -59,7 +59,21 @@ message Process {
   repeated uint32 children = 9;
 }
 
-message ProcessesRequest {}
+message TerminateProcessesRequest {
+  repeated uint32 pids = 1;
+}
+
+message KillProcessesRequest {
+  repeated uint32 pids = 1;
+}
+
+message ProcessesRequest {
+  oneof request {
+    magpie.common.Empty process_map = 1;
+    TerminateProcessesRequest terminate = 2;
+    KillProcessesRequest kill = 3;
+  }
+}
 
 message ProcessesResponse {
   message ProcessMap {
@@ -68,7 +82,8 @@ message ProcessesResponse {
 
   oneof response {
     ProcessMap processes = 1;
-    ProcessesResponseError error = 2;
+    magpie.common.Empty term_kill = 2;
+    ProcessesResponseError error = 3;
   }
 }
 

@@ -34,7 +34,7 @@ use fan::{FanCache, FanHandler};
 use gpus::{Gpu, GpuCache, GpusHandler};
 use memory::{Memory, MemoryCache, MemoryDevice, MemoryHandler};
 use network::{Connection, NetworkCache, NetworkHandler};
-use processes::{Process, ProcessCache, ProcessesHandler};
+use processes::{Process, ProcessCache, ProcessManager, ProcessesHandler};
 use services::{Service, ServiceCache, ServiceManager, ServicesHandler};
 
 pub mod apps;
@@ -58,6 +58,7 @@ pub trait DataCacheTypes {
     type MemoryCache: MemoryCache + Send;
     type NetworkCache: NetworkCache + Send;
     type ProcessCache: ProcessCache + Send;
+    type ProcessManager: ProcessManager + Send + Sync;
     type ServiceCache: ServiceCache + Send;
     type ServicesManager: ServiceManager + Send + Sync;
 }
@@ -73,7 +74,7 @@ where
     gpus: GpusHandler<CT::GpuCache>,
     memory: MemoryHandler<CT::MemoryCache>,
     network: NetworkHandler<CT::NetworkCache>,
-    processes: ProcessesHandler<CT::ProcessCache>,
+    processes: ProcessesHandler<CT::ProcessCache, CT::ProcessManager>,
     services: ServicesHandler<CT::ServiceCache, CT::ServicesManager>,
 
     thread_pool: ThreadPool,
@@ -201,6 +202,14 @@ where
 
     pub fn processes(&self) -> HashMap<u32, Process> {
         self.processes.local_cache.lock().clone()
+    }
+
+    pub fn terminate_processes(&self, pids: Vec<u32>) {
+        self.processes.process_manager.terminate_processes(pids)
+    }
+
+    pub fn kill_processes(&self, pids: Vec<u32>) {
+        self.processes.process_manager.kill_processes(pids)
     }
 
     pub fn services(&self) -> Vec<Service> {

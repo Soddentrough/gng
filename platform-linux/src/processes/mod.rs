@@ -24,12 +24,15 @@ use std::io::Read;
 use std::time::Instant;
 
 use arrayvec::ArrayString;
-pub use linux_process::ProcessStats;
 use magpie_platform::processes::Process;
+
+pub use linux_process::ProcessStats;
+pub use manager::ProcessManager;
 
 mod cgroup;
 mod io;
 mod linux_process;
+mod manager;
 mod raw_stats;
 mod stat;
 mod statm;

@@ -30,7 +30,10 @@ pub type ProcessUsageStats = types::processes::ProcessUsageStats;
 pub type Process = types::processes::Process;
 
 pub type ProcessMap = types::processes::processes_response::ProcessMap;
-pub type ProcessResponseKind = types::processes::processes_response::Response;
+pub type ProcessesResponseKind = types::processes::processes_response::Response;
+pub type ProcessesRequestKind = types::processes::processes_request::Request;
+pub type ProcessesTerminateRequest = types::processes::TerminateProcessesRequest;
+pub type ProcessesKillRequest = types::processes::KillProcessesRequest;
 pub type ProcessesRequest = types::processes::ProcessesRequest;
 pub type ProcessesResponse = types::processes::ProcessesResponse;
 pub type ProcessesResponseError = types::processes::ProcessesResponseError;
@@ -44,22 +47,35 @@ pub trait ProcessCache {
     fn cached_entries(&self) -> &HashMap<u32, Process>;
 }
 
-pub struct ProcessesHandler<PC>
+pub trait ProcessManager {
+    fn new() -> Self
+    where
+        Self: Sized;
+
+    fn terminate_processes(&self, pids: Vec<u32>);
+    fn kill_processes(&self, pids: Vec<u32>);
+}
+
+pub struct ProcessesHandler<PC, PM>
 where
     PC: ProcessCache,
+    PM: ProcessManager,
 {
     pub(crate) processes: Mutex<PC>,
+    pub(crate) process_manager: PM,
     pub(crate) local_cache: Mutex<HashMap<u32, Process>>,
     refreshing: AtomicBool,
 }
 
-impl<PC> ProcessesHandler<PC>
+impl<PC, PM> ProcessesHandler<PC, PM>
 where
     PC: ProcessCache + Send,
+    PM: ProcessManager + Send + Sync,
 {
     pub fn new() -> Self {
         Self {
             processes: Mutex::new(PC::new()),
+            process_manager: PM::new(),
             local_cache: Mutex::new(HashMap::new()),
             refreshing: AtomicBool::new(false),
         }
