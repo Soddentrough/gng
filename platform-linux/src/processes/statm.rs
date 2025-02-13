@@ -27,6 +27,7 @@ use super::MAX_U32_LEN;
 #[allow(dead_code)]
 const PROC_PID_STATM_VIRT: usize = 0;
 const PROC_PID_STATM_RES: usize = 1;
+const PROC_PID_STATM_SHARED: usize = 2;
 
 pub fn open(pid: u32) -> Option<std::fs::File> {
     const MAX_PATH_LEN: usize = "/proc/".len() + "/statm".len() + MAX_U32_LEN;
@@ -59,4 +60,8 @@ pub fn parse_statm_file(statm_file_content: &str) -> [u64; 7] {
 
 pub fn resident(statm_parsed: &[u64; 7]) -> u64 {
     statm_parsed[PROC_PID_STATM_RES]
+}
+
+pub fn shared(statm_parsed: &[u64; 7]) -> u64 {
+    statm_parsed[PROC_PID_STATM_SHARED]
 }
