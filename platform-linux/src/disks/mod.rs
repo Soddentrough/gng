@@ -148,7 +148,8 @@ impl magpie_platform::disks::DisksCache for DisksCache {
                 sync!(rt, drive.object().nvme_controller()).ok().as_ref(),
             )
             .map(|kind| kind.into());
-            disk.capacity_bytes = util::capacity(drive.block_device()).unwrap_or(0);
+            disk.capacity_bytes =
+                util::capacity(rt, drive.block_device(), drive.blocks()).unwrap_or(0);
             disk.formatted_bytes = util::formatted(rt, drive.blocks());
             disk.is_system = util::is_system(drive.block_device(), rt, drive.blocks());
 

@@ -121,7 +121,25 @@ pub fn smart_interface<'a>(
     }
 }
 
-pub fn capacity<'a>(device_id: &str) -> Option<u64> {
+pub fn capacity<'a>(rt: &Handle, device_id: &str, blocks: &[Block<'a>]) -> Option<u64> {
+    for block in blocks {
+        let Ok(dev_path) = sync!(rt, block.proxy().device()) else {
+            continue;
+        };
+
+        let dev_path_len = dev_path.len();
+        let device_id_len = device_id.len();
+
+        if dev_path_len <= device_id_len {
+            continue;
+        }
+
+        let dev_path = &dev_path[dev_path_len - device_id_len - 1..dev_path.len() - 1];
+        if dev_path == device_id.as_bytes() {
+            return sync!(rt, block.proxy().size()).ok();
+        }
+    }
+
     let mut size_file = ArrayString::<256>::new();
     if let Err(e) = write!(&mut size_file, "/sys/block/{device_id}/size") {
         log::warn!("Failed to format disk size file: {e:?}");
