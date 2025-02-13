@@ -37,6 +37,13 @@ pub fn base() -> Option<u64> {
         return Some(freq);
     }
 
+    if let Some(freq) = read_u64(
+        "/sys/devices/system/cpu/cpu0/acpi_cppc/nominal_freq",
+        "base frequency",
+    ) {
+        return Some(freq * 1000);
+    }
+
     None
 }
 
