@@ -83,26 +83,33 @@ impl SystemD {
     pub fn list_services(&self) -> Result<Vec<Service>, SystemDError> {
         let rt = async_runtime();
 
-        let unit_files = sync!(rt, self.systemd1.list_unit_files())?
-            .drain(..)
-            .filter_map(|(mut service, _)| {
-                if !(service.ends_with(".service")
-                    || service.ends_with(".mount")
-                    || service.ends_with(".socket"))
-                {
-                    return None;
-                }
+        let mut services = match sync!(rt, self.systemd1.list_unit_files()) {
+            Ok(mut unit_files) => {
+                let unit_files = unit_files.drain(..)
+                    .filter_map(|(mut service, _)| {
+                        if !(service.ends_with(".service")
+                            || service.ends_with(".mount")
+                            || service.ends_with(".socket"))
+                        {
+                            return None;
+                        }
 
-                let pos = match service.rfind('/') {
-                    Some(pos) => pos + 1,
-                    None => return Some(service),
-                };
-                service.drain(..pos);
-                Some(service.replace("@", ""))
-            })
-            .collect::<Vec<String>>();
+                        let pos = match service.rfind('/') {
+                            Some(pos) => pos + 1,
+                            None => return Some(service),
+                        };
+                        service.drain(..pos);
+                        Some(service.replace("@", ""))
+                    })
+                    .collect::<Vec<String>>();
+                sync!(rt, self.systemd1.list_units_by_names(&unit_files))?
+            }
 
-        let mut services = sync!(rt, self.systemd1.list_units_by_names(&unit_files))?;
+            Err(_) => {
+                sync!(rt, self.systemd1.list_units())?
+            }
+        };
+
         let mut services = services
             .drain(..)
             .filter_map(
