@@ -85,7 +85,8 @@ impl SystemD {
 
         let mut services = match sync!(rt, self.systemd1.list_unit_files()) {
             Ok(mut unit_files) => {
-                let unit_files = unit_files.drain(..)
+                let unit_files = unit_files
+                    .drain(..)
                     .filter_map(|(mut service, _)| {
                         if !(service.ends_with(".service")
                             || service.ends_with(".mount")
@@ -104,10 +105,12 @@ impl SystemD {
                     .collect::<Vec<String>>();
                 sync!(rt, self.systemd1.list_units_by_names(&unit_files))?
             }
-
-            Err(_) => {
-                sync!(rt, self.systemd1.list_units())?
-            }
+            Err(_) => sync!(rt, self.systemd1.list_units())?
+                .drain(..)
+                .filter(|s| {
+                    s.0.ends_with(".service") || s.0.ends_with(".mount") || s.0.ends_with(".socket")
+                })
+                .collect(),
         };
 
         let mut services = services
