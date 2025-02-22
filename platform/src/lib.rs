@@ -107,17 +107,33 @@ where
     pub fn refresh(&'static self) {
         self.thread_pool.scope(|s| {
             s.spawn(|_| {
-                self.processes.refresh();
-                self.apps.refresh(&self.processes.local_cache);
+                self.refresh_processes();
+                self.refresh_apps();
             });
-            s.spawn(|_| self.cpu.refresh());
-            s.spawn(|_| self.disks.refresh());
-            s.spawn(|_| self.fans.refresh());
-            s.spawn(|_| self.memory.refresh());
-            s.spawn(|_| self.gpus.refresh());
-            s.spawn(|_| self.network.refresh());
-            s.spawn(|_| self.services.refresh());
+            s.spawn(|_| self.refresh_cpu());
+            s.spawn(|_| self.refresh_disks());
+            s.spawn(|_| self.refresh_fans());
+            s.spawn(|_| self.refresh_memory());
+            s.spawn(|_| self.refresh_gpus());
+            s.spawn(|_| self.refresh_network());
+            s.spawn(|_| self.refresh_services());
         });
+    }
+
+    pub fn refresh_async(&'static self) {
+        self.refresh_apps_async();
+        self.refresh_cpu_async();
+        self.refresh_disks_async();
+        self.refresh_fans_async();
+        self.refresh_memory_async();
+        self.refresh_gpus_async();
+        self.refresh_network_async();
+        self.refresh_processes_async();
+        self.refresh_services_async();
+    }
+
+    pub fn refresh_apps(&'static self) {
+        self.apps.refresh(&self.processes.local_cache);
     }
 
     pub fn refresh_apps_async(&'static self) {
@@ -125,33 +141,65 @@ where
             .refresh_async(&self.thread_pool, &self.processes.local_cache)
     }
 
+    pub fn refresh_cpu(&'static self) {
+        self.cpu.refresh();
+    }
+
     pub fn refresh_cpu_async(&'static self) {
         self.cpu.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_disks(&'static self) {
+        self.disks.refresh();
     }
 
     pub fn refresh_disks_async(&'static self) {
         self.disks.refresh_async(&self.thread_pool);
     }
 
+    pub fn refresh_fans(&'static self) {
+        self.fans.refresh();
+    }
+
     pub fn refresh_fans_async(&'static self) {
         self.fans.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_gpus(&'static self) {
+        self.gpus.refresh();
     }
 
     pub fn refresh_gpus_async(&'static self) {
         self.gpus.refresh_async(&self.thread_pool);
     }
 
+    pub fn refresh_memory(&'static self) {
+        self.memory.refresh();
+    }
+
     pub fn refresh_memory_async(&'static self) {
         self.memory.refresh_async(&self.thread_pool);
+    }
+
+    pub fn refresh_network(&'static self) {
+        self.network.refresh();
     }
 
     pub fn refresh_network_async(&'static self) {
         self.network.refresh_async(&self.thread_pool);
     }
 
+    pub fn refresh_processes(&'static self) {
+        self.processes.refresh();
+    }
+
     pub fn refresh_processes_async(&'static self) {
         self.processes
             .refresh_async(&self.thread_pool, &self.gpus.local_cache);
+    }
+
+    pub fn refresh_services(&'static self) {
+        self.services.refresh();
     }
 
     pub fn refresh_services_async(&'static self) {

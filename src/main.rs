@@ -400,12 +400,21 @@ fn main() -> magpie_platform::Result<()> {
 
     // Refresh the data cache once before starting the main loop
     {
-        let start = std::time::Instant::now();
-        data_cache().refresh();
-        log::debug!(
-            "PERF: Initial data cache refresh took {:?}",
-            start.elapsed()
-        );
+        let now = std::time::Instant::now();
+
+        let data_cache = data_cache();
+
+        // Refresh CPU and memory data first since these cannot be dynamic
+        data_cache.refresh_cpu();
+        data_cache.refresh_memory();
+
+        // Populate the process cache since it's used by other caches
+        data_cache.refresh_processes();
+
+        // Refresh the rest of the data asynchronously
+        data_cache.refresh_async();
+
+        log::info!("PERF: Initial data cache refresh took {:?}", now.elapsed());
     }
 
     let stop_requested = Arc::new(AtomicBool::new(false));
