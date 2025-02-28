@@ -247,12 +247,16 @@ fn build_nvtop(src_dir: &std::path::Path) -> Result<(), Box<dyn std::error::Erro
     build_def.flag("-Wno-return-type");
     build_def.flag("-Wno-pointer-sign");
 
+    build_def.flag_if_supported("-fno-reorder-blocks-and-partition");
+
     build_def.compile("nvtop");
 
     Ok(())
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    println!("cargo:rustc-link-arg=--emit-relocs");
+
     let dirs = prepare_third_party_sources()?;
     build_nvtop(&dirs[0])?;
 

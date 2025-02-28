@@ -18,10 +18,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use thiserror::Error;
-use tokio::runtime::Handle;
+use zbus::export::futures_util::StreamExt;
 use zbus::zvariant::OwnedObjectPath;
-use zbus::{Connection, Proxy};
+use zbus::Proxy;
 
 use magpie_platform::services::Service;
 
@@ -61,8 +65,49 @@ pub enum SystemDError {
     JournalIterateError(String),
 }
 
+fn list_unit_files() -> HashSet<String> {
+    fn add_from_dir(path: &str, result: &mut HashSet<String>) {
+        if let Ok(dir) = std::fs::read_dir(path) {
+            for entry in dir.filter_map(|e| e.ok()) {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if name.ends_with(".service")
+                    || name.ends_with(".mount")
+                    || name.ends_with(".socket")
+                {
+                    result.insert(name.replace("@", ""));
+                }
+            }
+        }
+    }
+
+    let mut result = HashSet::new();
+    add_from_dir("/lib/systemd/system", &mut result);
+    add_from_dir("/usr/lib/systemd/system", &mut result);
+    add_from_dir("/etc/systemd/system", &mut result);
+
+    result
+}
+
 pub struct SystemD {
     systemd1: SystemDManagerProxy<'static>,
+    service_cache: HashMap<String, (Service, (Proxy<'static>, Proxy<'static>))>,
+
+    full_refresh_required: Arc<AtomicBool>,
+
+    to_remove: Vec<String>,
+    new_services: Vec<(
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        OwnedObjectPath,
+        u32,
+        String,
+        OwnedObjectPath,
+    )>,
 }
 
 impl SystemD {
@@ -76,139 +121,203 @@ impl SystemD {
 
         let rt = async_runtime();
         let systemd1 = sync!(rt, SystemDManagerProxy::new(&bus))?;
+        sync!(rt, systemd1.subscribe())?;
 
-        Ok(Self { systemd1 })
+        let full_refresh_required = Arc::new(AtomicBool::new(true));
+
+        rt.spawn({
+            let systemd1 = systemd1.clone();
+            let full_refresh_required = full_refresh_required.clone();
+            async move {
+                let mut unit_files_changed = match systemd1.receive_unit_files_changed().await {
+                    Ok(unit_files_changed) => unit_files_changed,
+                    Err(e) => {
+                        log::error!("Failed to receive unit files changed: {e}");
+                        return;
+                    }
+                };
+
+                let mut reloading = match systemd1.receive_reloading().await {
+                    Ok(reloading) => reloading,
+                    Err(e) => {
+                        log::error!("Failed to receive reloading: {e}");
+                        return;
+                    }
+                };
+
+                loop {
+                    tokio::select! {
+                        _ = unit_files_changed.next() => {
+                            full_refresh_required.store(true, Ordering::Release);
+                        }
+                        _ = reloading.next() => {
+                            full_refresh_required.store(true, Ordering::Release);
+                        }
+                    }
+                }
+            }
+        });
+
+        Ok(Self {
+            systemd1,
+            service_cache: HashMap::new(),
+
+            full_refresh_required,
+
+            to_remove: Vec::new(),
+            new_services: Vec::new(),
+        })
     }
 
-    pub fn list_services(&self) -> Result<Vec<Service>, SystemDError> {
+    pub fn list_services(&mut self) -> Result<Vec<Service>, SystemDError> {
         let rt = async_runtime();
 
-        let mut services = match sync!(rt, self.systemd1.list_unit_files()) {
-            Ok(mut unit_files) => {
-                let unit_files = unit_files
+        if self
+            .full_refresh_required
+            .fetch_and(false, Ordering::Acquire)
+        {
+            let mut unit_files = list_unit_files();
+
+            let mut services: Vec<_> = if !unit_files.is_empty() {
+                let unit_files = unit_files.drain().collect::<Vec<_>>();
+                sync!(rt, self.systemd1.list_units_by_names(&unit_files))?
+            } else {
+                sync!(rt, self.systemd1.list_units())?
                     .drain(..)
-                    .filter_map(|(mut service, _)| {
-                        if !(service.ends_with(".service")
-                            || service.ends_with(".mount")
-                            || service.ends_with(".socket"))
-                        {
+                    .filter(|s| {
+                        s.0.ends_with(".service")
+                            || s.0.ends_with(".mount")
+                            || s.0.ends_with(".socket")
+                    })
+                    .collect()
+            };
+
+            for service in self.service_cache.keys() {
+                if !services.iter().any(|(name, ..)| name == service) {
+                    self.to_remove.push(service.clone());
+                }
+            }
+
+            for name in self.to_remove.drain(..) {
+                self.service_cache.remove(&name);
+            }
+
+            for service in services.drain(..) {
+                let name = &service.0;
+                if self.service_cache.contains_key(name) {
+                    continue;
+                }
+
+                self.new_services.push(service);
+            }
+
+            let mut new_services = self
+                .new_services
+                .drain(..)
+                .filter_map(
+                    |(
+                        name,
+                        description,
+                        load_state,
+                        active_state,
+                        _sub_state,
+                        _following,
+                        unit_obj_path,
+                        _job_id,
+                        _job_type,
+                        _job_obj_path,
+                    )| {
+                        let load_state: LoadState = load_state.as_str().into();
+                        if load_state == LoadState::NotFound {
                             return None;
                         }
 
-                        let pos = match service.rfind('/') {
-                            Some(pos) => pos + 1,
-                            None => return Some(service),
-                        };
-                        service.drain(..pos);
-                        Some(service.replace("@", ""))
-                    })
-                    .collect::<Vec<String>>();
-                sync!(rt, self.systemd1.list_units_by_names(&unit_files))?
-            }
-            Err(_) => sync!(rt, self.systemd1.list_units())?
-                .drain(..)
-                .filter(|s| {
-                    s.0.ends_with(".service") || s.0.ends_with(".mount") || s.0.ends_with(".socket")
-                })
-                .collect(),
-        };
+                        let active_state: ActiveState = active_state.as_str().into();
 
-        let mut services = services
-            .drain(..)
-            .filter_map(
-                |(
-                    name,
-                    description,
-                    load_state,
-                    active_state,
-                    _sub_state,
-                    _following,
-                    unit_obj_path,
-                    _job_id,
-                    _job_type,
-                    _job_obj_path,
-                )| {
-                    let load_state: LoadState = load_state.as_str().into();
-                    if load_state == LoadState::NotFound {
-                        return None;
-                    }
-
-                    let active_state: ActiveState = active_state.as_str().into();
-
-                    Some((
-                        unit_obj_path,
-                        Service {
-                            id: name,
-                            description: if description.is_empty() {
-                                None
-                            } else {
-                                Some(description)
+                        Some((
+                            unit_obj_path,
+                            Service {
+                                id: name,
+                                description: if description.is_empty() {
+                                    None
+                                } else {
+                                    Some(description)
+                                },
+                                enabled: false,
+                                running: active_state == ActiveState::Active,
+                                failed: active_state == ActiveState::Failed,
+                                pid: None,
+                                user: None,
+                                group: None,
                             },
-                            enabled: false,
-                            running: active_state == ActiveState::Active,
-                            failed: active_state == ActiveState::Failed,
-                            pid: None,
-                            user: None,
-                            group: None,
-                        },
-                    ))
-                },
-            )
-            .collect::<Vec<_>>();
+                        ))
+                    },
+                )
+                .collect::<Vec<_>>();
 
-        let bus = match system_bus() {
-            Some(bus) => bus,
-            None => {
-                return Err(SystemDError::DBusConnectionError);
-            }
-        };
-
-        for (unit_obj_path, service) in &mut services {
-            match self.update_service_properties(rt, bus, service, unit_obj_path) {
-                Ok(_) => {}
-                Err(e) => {
-                    log::warn!("Failed to update properties for {}: {e}", service.id);
+            let bus = match system_bus() {
+                Some(bus) => bus,
+                None => {
+                    return Err(SystemDError::DBusConnectionError);
                 }
+            };
+
+            for (unit_path, service) in new_services.drain(..) {
+                let Ok(unit_proxy) = sync!(
+                    rt,
+                    Proxy::new(
+                        bus,
+                        "org.freedesktop.systemd1",
+                        unit_path.clone(),
+                        "org.freedesktop.systemd1.Unit",
+                    )
+                ) else {
+                    continue;
+                };
+
+                let Ok(service_proxy) = sync!(
+                    rt,
+                    Proxy::new(
+                        bus,
+                        "org.freedesktop.systemd1",
+                        unit_path,
+                        "org.freedesktop.systemd1.Service",
+                    )
+                ) else {
+                    continue;
+                };
+
+                self.service_cache
+                    .insert(service.id.clone(), (service, (unit_proxy, service_proxy)));
             }
         }
 
-        Ok(services.drain(..).map(|(_, service)| service).collect())
+        for (service, (unit_proxy, service_proxy)) in self.service_cache.values_mut() {
+            let _ = sync!(
+                rt,
+                Self::update_service_properties(service, unit_proxy.clone(), service_proxy.clone())
+            );
+        }
+
+        Ok(self
+            .service_cache
+            .values()
+            .map(|(s, _)| s.clone())
+            .collect())
     }
 
     #[inline]
-    fn update_service_properties(
-        &self,
-        rt: &Handle,
-        bus: &Connection,
+    async fn update_service_properties(
         service: &mut Service,
-        unit_path: &OwnedObjectPath,
+        unit_proxy: Proxy<'static>,
+        service_proxy: Proxy<'static>,
     ) -> Result<(), SystemDError> {
-        let unit_proxy = sync!(
-            rt,
-            Proxy::new(
-                bus,
-                "org.freedesktop.systemd1",
-                unit_path,
-                "org.freedesktop.systemd1.Unit"
-            )
-        )?;
-
-        let enabled = sync!(rt, unit_proxy.get_property::<String>("UnitFileState"))?;
+        let enabled = unit_proxy.get_property::<String>("UnitFileState").await?;
         service.enabled = enabled.to_ascii_lowercase() == "enabled";
 
-        let service_proxy = sync!(
-            rt,
-            Proxy::new(
-                bus,
-                "org.freedesktop.systemd1",
-                unit_path,
-                "org.freedesktop.systemd1.Service"
-            )
-        )?;
-
-        let pid = sync!(rt, service_proxy.get_property::<u32>("MainPID"))?;
-        let user = sync!(rt, service_proxy.get_property::<String>("User"))?;
-        let group = sync!(rt, service_proxy.get_property::<String>("Group"))?;
+        let pid = service_proxy.get_property::<u32>("MainPID").await?;
+        let user = service_proxy.get_property::<String>("User").await?;
+        let group = service_proxy.get_property::<String>("Group").await?;
 
         service.pid = if pid == 0 { None } else { Some(pid) };
         service.user = if user.is_empty() { None } else { Some(user) };
@@ -221,12 +330,11 @@ impl SystemD {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     use test_log::test;
 
     #[test]
     fn test_list_services() -> Result<(), anyhow::Error> {
-        let systemd = SystemD::new()?;
+        let mut systemd = SystemD::new()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
         dbg!(services);
