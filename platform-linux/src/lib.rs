@@ -21,6 +21,7 @@
 use util::*;
 
 mod apps;
+mod config_dir;
 mod cpu;
 mod disks;
 mod fan;
