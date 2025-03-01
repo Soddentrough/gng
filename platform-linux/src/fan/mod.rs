@@ -21,13 +21,15 @@
 use std::path::Path;
 
 use glob::glob;
-
 use magpie_platform::fan::Fan;
+
+use crate::config_dir;
 
 const MK_TO_0_C: u32 = 273150;
 
 pub struct FanCache {
     fans: Vec<Fan>,
+    config_dir: Option<Box<Path>>,
 }
 
 impl FanCache {
@@ -110,24 +112,39 @@ impl magpie_platform::fan::FanCache for FanCache {
     where
         Self: Sized,
     {
-        Self { fans: Vec::new() }
+        let config_dir = config_dir::build_path("hwmon0");
+        Self {
+            fans: Vec::new(),
+            config_dir,
+        }
     }
 
     fn refresh(&mut self) {
         self.fans.clear();
-        match glob("/sys/class/hwmon/hwmon[0-9]*/fan[0-9]*_input") {
+        let (search_str, error_str) = if let Some(config_dir) = &self.config_dir {
+            (
+                format!("{}/fan[0-9]*_input", config_dir.display()),
+                "config files",
+            )
+        } else {
+            (
+                "/sys/class/hwmon/hwmon[0-9]*/fan[0-9]*_input".into(),
+                "hwmon entry",
+            )
+        };
+        match glob(&search_str) {
             Ok(globs) => {
                 for entry in globs {
                     match entry {
                         Ok(path) => self.fan_info(&path),
                         Err(e) => {
-                            log::warn!("Failed to read hwmon entry: {}", e);
+                            log::warn!("Failed to read {}: {}", error_str, e)
                         }
                     }
                 }
             }
             Err(e) => {
-                log::warn!("Failed to read hwmon entry: {}", e);
+                log::warn!("Failed to read {}: {}", error_str, e)
             }
         };
     }
