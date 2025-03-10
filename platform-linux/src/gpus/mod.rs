@@ -339,16 +339,16 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
                 }
             };
             gpu.pcie_gen =
-                if gpu_info_valid!(dev.static_info, GpuInfoStaticInfoValid::MaxPcieGenValid) {
-                    Some(dev.static_info.max_pcie_gen)
+                if gpu_info_valid!(dev.dynamic_info, GpuInfoDynamicInfoValid::PcieLinkGenValid) {
+                    Some(dev.dynamic_info.pcie_link_gen)
                 } else {
                     None
                 };
             gpu.pcie_lanes = if gpu_info_valid!(
-                dev.static_info,
-                GpuInfoStaticInfoValid::MaxPcieLinkWidthValid
+                dev.dynamic_info,
+                GpuInfoDynamicInfoValid::PcieLinkWidthValid
             ) {
-                Some(dev.static_info.max_pcie_link_width)
+                Some(dev.dynamic_info.pcie_link_width)
             } else {
                 None
             };
