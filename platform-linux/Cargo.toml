@@ -36,6 +36,11 @@ path = "../platform"
 version = "0.29"
 features = ["process"]
 
+[dependencies.phf]
+version = "0.11"
+default-features = false
+features = ["macros"]
+
 [dependencies.rusqlite]
 version = "0.33"
 features = ["bundled"]

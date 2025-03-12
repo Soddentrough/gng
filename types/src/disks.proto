@@ -33,6 +33,7 @@ enum DiskKind {
   iSCSI = 5;
   Floppy = 6;
   Optical = 7;
+  ThumbDrive = 8;
 }
 
 message SMARTInterface {
