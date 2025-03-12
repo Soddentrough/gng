@@ -24,17 +24,82 @@ use arrayvec::ArrayString;
 use glob::glob;
 use magpie_platform::disks::{DiskKind, DiskSmartInterfaceKind};
 use tokio::runtime::Handle;
+use trim_in_place::TrimInPlace;
 use udisks2::ata::AtaProxy;
-use udisks2::drive::RotationRate;
+use udisks2::block::BlockProxy;
+use udisks2::drive::{DriveProxy, MediaCompatibility, RotationRate};
+use udisks2::filesystem::FilesystemProxy;
 use udisks2::nvme::controller::ControllerProxy;
 use udisks2::Object;
 
-use crate::disks::drive::{Block, Drive};
 use crate::{read_i64, read_u64, sync};
 
 const MK_TO_0_C: i64 = 273150;
 
-pub fn kind<'a>(rt: &Handle, drive: &Drive<'a>) -> Option<DiskKind> {
+pub fn model(disk_id: &str) -> Option<String> {
+    let mut model_dir = ArrayString::<256>::new();
+
+    match write!(&mut model_dir, "/sys/block/{disk_id}/device/vendor") {
+        Err(e) => {
+            log::warn!("Failed to format vendor device directory: {e:?}");
+            return None;
+        }
+        _ => {}
+    }
+    let mut vendor = std::fs::read_to_string(model_dir.as_str())
+        .ok()
+        .and_then(|mut vendor| {
+            vendor.trim_in_place();
+            if vendor.is_empty() {
+                None
+            } else {
+                Some(vendor)
+            }
+        });
+
+    model_dir.clear();
+    match write!(&mut model_dir, "/sys/block/{disk_id}/device/model") {
+        Err(e) => {
+            log::warn!("Failed to format model device directory: {e:?}");
+            return None;
+        }
+        _ => {}
+    }
+    let model = std::fs::read_to_string(model_dir.as_str())
+        .ok()
+        .and_then(|mut model| {
+            model.trim_in_place();
+            if model.is_empty() {
+                None
+            } else {
+                Some(model)
+            }
+        })
+        .and_then(|model| {
+            let mut has_vendor = false;
+            if let Some(vendor) = &vendor {
+                has_vendor = model.starts_with(vendor);
+            }
+            if has_vendor {
+                vendor = None;
+            }
+
+            Some(model)
+        });
+
+    match (vendor, model) {
+        (Some(vendor), Some(model)) => Some(format!("{} {}", vendor, model)),
+        (Some(vendor), None) => Some(vendor),
+        (None, Some(model)) => Some(model),
+        (None, None) => None,
+    }
+}
+
+pub fn kind<'a>(
+    rt: &Handle,
+    disk_id: &str,
+    drive_proxy: Option<&DriveProxy<'a>>,
+) -> Option<DiskKind> {
     fn get_mmc_kind(device_id: &str) -> Option<DiskKind> {
         let Some(hwmon_idx) = device_id[6..].parse::<u64>().ok() else {
             return None;
@@ -81,30 +146,46 @@ pub fn kind<'a>(rt: &Handle, drive: &Drive<'a>) -> Option<DiskKind> {
         res
     }
 
-    let device_id = drive.block_device();
-
-    if device_id.starts_with("nvme") {
+    if disk_id.starts_with("nvme") {
         Some(DiskKind::NvMe)
-    } else if device_id.starts_with("mmc") {
-        get_mmc_kind(device_id)
-    } else if device_id.starts_with("fd") {
+    } else if disk_id.starts_with("mmc") {
+        get_mmc_kind(disk_id)
+    } else if disk_id.starts_with("fd") {
         Some(DiskKind::Floppy)
-    } else if device_id.starts_with("sr") {
-        // TODO: specify what type better
+    } else if disk_id.starts_with("sr") {
         Some(DiskKind::Optical)
-    } else {
-        match sync!(rt, drive.proxy().rotation_rate()) {
-            Ok(RotationRate::NonRotating) | Ok(RotationRate::Rotating(0)) => {
-                if sync!(rt, drive.proxy().removable()).unwrap_or(false) {
-                    // FIXME This was `Flash`, do we want that or something else?
-                    Some(DiskKind::Ssd)
-                } else {
-                    Some(DiskKind::Ssd)
+    } else if let Some(proxy) = drive_proxy {
+        if let Ok(media_compat) = sync!(rt, proxy.media()) {
+            match media_compat {
+                MediaCompatibility::Thumb => {
+                    return Some(DiskKind::ThumbDrive);
                 }
+                MediaCompatibility::Flash
+                | MediaCompatibility::FlashCf
+                | MediaCompatibility::FlashMs
+                | MediaCompatibility::FlashSd
+                | MediaCompatibility::FlashSdhc
+                | MediaCompatibility::FlashSdxc
+                | MediaCompatibility::FlashMmc
+                | MediaCompatibility::FlashSdio
+                | MediaCompatibility::FlashSdCombo => {
+                    return Some(DiskKind::Sd);
+                }
+                _ => {}
             }
-            Ok(RotationRate::Rotating(_)) => Some(DiskKind::Hdd),
+        }
+
+        let rotation_rate = sync!(rt, proxy.rotation_rate());
+        match rotation_rate {
+            Ok(RotationRate::NonRotating) | Ok(RotationRate::Rotating(0)) => Some(DiskKind::Ssd),
+            Ok(RotationRate::Rotating(_) | RotationRate::Unknown) => {
+                log::debug!("Detected rotating disk: {disk_id}. If this is wrong run: `cat /sys/block/{disk_id}/queue/rotational` to confirm.");
+                Some(DiskKind::Hdd)
+            }
             _ => None,
         }
+    } else {
+        None
     }
 }
 
@@ -121,23 +202,13 @@ pub fn smart_interface<'a>(
     }
 }
 
-pub fn capacity<'a>(rt: &Handle, device_id: &str, blocks: &[Block<'a>]) -> Option<u64> {
-    for block in blocks {
-        let Ok(dev_path) = sync!(rt, block.proxy().device()) else {
-            continue;
-        };
-
-        let dev_path_len = dev_path.len();
-        let device_id_len = device_id.len();
-
-        if dev_path_len <= device_id_len {
-            continue;
-        }
-
-        let dev_path = &dev_path[dev_path_len - device_id_len - 1..dev_path.len() - 1];
-        if dev_path == device_id.as_bytes() {
-            return sync!(rt, block.proxy().size()).ok();
-        }
+pub fn capacity<'a>(
+    rt: &Handle,
+    device_id: &str,
+    block_proxy: Option<&BlockProxy<'a>>,
+) -> Option<u64> {
+    if let Some(size) = block_proxy.and_then(|bp| sync!(rt, bp.size()).ok()) {
+        return Some(size);
     }
 
     let mut size_file = ArrayString::<256>::new();
@@ -146,22 +217,39 @@ pub fn capacity<'a>(rt: &Handle, device_id: &str, blocks: &[Block<'a>]) -> Optio
         return None;
     }
 
-    read_u64(size_file.as_str(), "disk size")
+    read_u64(size_file.as_str(), "disk size").and_then(
+        |cap| {
+            if cap == 0 {
+                None
+            } else {
+                Some(cap)
+            }
+        },
+    )
 }
 
-pub fn formatted<'a>(rt: &Handle, blocks: &[Block<'a>]) -> Option<u64> {
+pub fn formatted<'a>(
+    rt: &Handle,
+    partitions: &[Object],
+    filesystems: &[Option<FilesystemProxy<'a>>],
+) -> Option<u64> {
+    debug_assert_eq!(partitions.len(), filesystems.len());
+
     let mut formatted = 0;
 
-    for block in blocks {
-        let part_size = block
-            .partition()
-            .map(|it| sync!(rt, it.size()).unwrap_or(0))
+    for (index, partition) in partitions.iter().enumerate() {
+        let part_size = sync!(rt, partition.partition())
+            .ok()
+            .and_then(|part| sync!(rt, part.size()).ok())
             .unwrap_or(0);
-        let fs_size = block
-            .filesystem()
-            .map(|it| sync!(rt, it.size()).unwrap_or(0))
+        let fs_size = filesystems[index]
+            .as_ref()
+            .and_then(|fs| sync!(rt, fs.size()).ok())
             .unwrap_or(0);
-        let block_size = sync!(rt, block.proxy().size()).unwrap_or(0);
+        let block_size = sync!(rt, partition.block())
+            .ok()
+            .and_then(|block| sync!(rt, block.size()).ok())
+            .unwrap_or(0);
 
         formatted += part_size.max(fs_size).max(block_size);
     }
@@ -169,25 +257,27 @@ pub fn formatted<'a>(rt: &Handle, blocks: &[Block<'a>]) -> Option<u64> {
     Some(formatted)
 }
 
-pub fn is_system<'a>(device_id: &str, rt: &Handle, blocks: &[Block<'a>]) -> bool {
-    for block in blocks {
-        if let Some(fs) = block.filesystem() {
-            let mount_points = match sync!(rt, fs.mount_points()) {
-                Ok(mount_points) => mount_points,
-                Err(e) => {
-                    log::warn!("Failed to get mount points for `{device_id}`: {e}");
-                    continue;
-                }
-            };
+pub fn is_system<'a>(
+    device_id: &str,
+    rt: &Handle,
+    filesystems: &[Option<FilesystemProxy<'a>>],
+) -> bool {
+    for fs in filesystems.iter().filter_map(|fs| fs.as_ref()) {
+        let mount_points = match sync!(rt, fs.mount_points()) {
+            Ok(mount_points) => mount_points,
+            Err(e) => {
+                log::warn!("Failed to get mount points for `{device_id}`: {e}");
+                continue;
+            }
+        };
 
-            for mut mount_point in mount_points {
-                while mount_point[mount_point.len() - 1] == 0 {
-                    mount_point.pop();
-                }
+        for mut mount_point in mount_points {
+            while mount_point[mount_point.len() - 1] == 0 {
+                mount_point.pop();
+            }
 
-                if mount_point == b"/" {
-                    return true;
-                }
+            if mount_point == b"/" {
+                return true;
             }
         }
     }
@@ -237,16 +327,29 @@ pub fn temperature<'a>(device_id: &str, rt: &Handle, ata: Option<&AtaProxy<'a>>)
     None
 }
 
-pub fn drive(rt: &Handle, udisks2: &udisks2::Client, disk_id: &str) -> Option<Object> {
-    let object = match udisks2.object(format!("/org/freedesktop/UDisks2/block_devices/{disk_id}",))
-    {
-        Ok(object) => object,
+pub fn object(udisks2: &udisks2::Client, disk_id: &str) -> Option<Object> {
+    let mut block_dev_path = ArrayString::<256>::new();
+    match write!(
+        &mut block_dev_path,
+        "/org/freedesktop/UDisks2/block_devices/{disk_id}"
+    ) {
         Err(e) => {
-            log::error!("Failed to find block object {disk_id}: {e}",);
+            log::warn!("Failed to format block device DBus path dirs: {e:?}");
             return None;
         }
-    };
+        _ => {}
+    }
 
+    match udisks2.object(block_dev_path.as_str()) {
+        Ok(object) => Some(object),
+        Err(e) => {
+            log::warn!("Failed to find block object {disk_id}: {e}",);
+            None
+        }
+    }
+}
+
+pub fn block(rt: &Handle, object: &Object, disk_id: &str) -> Option<BlockProxy<'static>> {
     let block = match sync!(rt, object.block()) {
         Ok(block) => block,
         Err(e) => {
@@ -255,6 +358,56 @@ pub fn drive(rt: &Handle, udisks2: &udisks2::Client, disk_id: &str) -> Option<Ob
         }
     };
 
+    Some(block)
+}
+
+pub fn partitions(rt: &Handle, udisks2: &udisks2::Client, block_dev_obj: &Object) -> Vec<Object> {
+    let partitions = sync!(rt, async {
+        match block_dev_obj.partition_table().await {
+            Ok(pt) => {
+                if let Ok(mut partitions) = pt.partitions().await {
+                    partitions
+                        .drain(..)
+                        .map(|obj| unsafe { udisks2.object(obj).unwrap_unchecked() })
+                        .collect()
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        }
+    });
+
+    partitions
+}
+
+pub fn filesystems(
+    rt: &Handle,
+    udisks2: &udisks2::Client,
+    partitions: &[Object],
+) -> Vec<Option<FilesystemProxy<'static>>> {
+    let mut result = Vec::new();
+    for partition in partitions {
+        let mut object = partition.clone();
+        if let Ok(new_object) = sync!(rt, object.encrypted())
+            .and_then(|e| sync!(rt, e.cleartext_device()))
+            .map(|obj_path| unsafe { udisks2.object(obj_path).unwrap_unchecked() })
+        {
+            object = new_object
+        }
+
+        result.push(sync!(rt, object.filesystem()).ok());
+    }
+
+    result
+}
+
+pub fn drive(
+    rt: &Handle,
+    udisks2: &udisks2::Client,
+    block: &BlockProxy,
+    disk_id: &str,
+) -> Option<Object> {
     let drive_path = match sync!(rt, block.drive()) {
         Ok(drive) => drive,
         Err(e) => {

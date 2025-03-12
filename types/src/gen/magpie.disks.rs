@@ -426,6 +426,7 @@ pub enum DiskKind {
     IScsi = 5,
     Floppy = 6,
     Optical = 7,
+    ThumbDrive = 8,
 }
 impl DiskKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -442,6 +443,7 @@ impl DiskKind {
             DiskKind::IScsi => "iSCSI",
             DiskKind::Floppy => "Floppy",
             DiskKind::Optical => "Optical",
+            DiskKind::ThumbDrive => "ThumbDrive",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -455,6 +457,7 @@ impl DiskKind {
             "iSCSI" => Some(Self::IScsi),
             "Floppy" => Some(Self::Floppy),
             "Optical" => Some(Self::Optical),
+            "ThumbDrive" => Some(Self::ThumbDrive),
             _ => None,
         }
     }

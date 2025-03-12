@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use tokio::runtime::Handle;
 use udisks2::ata::AtaProxy;
 use udisks2::nvme::controller::ControllerProxy;
+use udisks2::Object;
 use zbus::zvariant::{Array, OwnedValue};
 
 use magpie_platform::disks::{
@@ -32,13 +33,7 @@ use magpie_platform::disks::{
 
 use crate::sync;
 
-use super::util::drive;
-
-pub fn smart_data(rt: &Handle, udisks2: &udisks2::Client, disk_id: &str) -> Option<DiskSmartData> {
-    let Some(drive) = drive(rt, udisks2, disk_id) else {
-        return None;
-    };
-
+pub fn smart_data(rt: &Handle, drive: &Object, disk_id: &str) -> Option<DiskSmartData> {
     if let Ok(ata) = sync!(rt, drive.drive_ata()) {
         return ata_smart_data(rt, ata, disk_id);
     };

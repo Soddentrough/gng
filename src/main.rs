@@ -404,15 +404,37 @@ fn main() -> magpie_platform::Result<()> {
 
         let data_cache = data_cache();
 
-        // Refresh CPU and memory data first since these cannot be dynamic
-        data_cache.refresh_cpu();
-        data_cache.refresh_memory();
+        // Refresh some data sets before starting the main loop
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                data_cache.refresh_processes();
+            });
 
-        // Populate the process cache since it's used by other caches
-        data_cache.refresh_processes();
+            s.spawn(|| {
+                data_cache.refresh_cpu();
+            });
 
-        // Refresh the rest of the data asynchronously
-        data_cache.refresh_async();
+            s.spawn(|| {
+                data_cache.refresh_memory();
+            });
+
+            s.spawn(|| {
+                data_cache.refresh_disks();
+            });
+
+            s.spawn(|| {
+                data_cache.refresh_network();
+            });
+
+            s.spawn(|| {
+                data_cache.refresh_fans();
+            });
+        });
+
+        // These have a tendency to take a long time, just start the refresh and let it run in the background
+        data_cache.refresh_apps_async();
+        data_cache.refresh_gpus_async();
+        data_cache.refresh_services_async();
 
         log::info!("PERF: Initial data cache refresh took {:?}", now.elapsed());
     }

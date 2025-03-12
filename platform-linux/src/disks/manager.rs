@@ -34,6 +34,7 @@ use magpie_platform::processes::Process;
 use magpie_platform::Mutex;
 
 use crate::disks::smart_data::smart_data;
+use crate::disks::util;
 use crate::sync;
 use crate::util::{async_runtime, system_bus};
 
@@ -163,7 +164,14 @@ impl magpie_platform::disks::DisksManager for DisksManager {
             }
         };
 
-        smart_data(async_runtime(), &udisks2, id)
+        let rt = async_runtime();
+
+        let Some(drive_obj) = util::object(&udisks2, id).and_then(|obj| {
+            util::block(rt, &obj, id).and_then(|bp| util::drive(rt, udisks2, &bp, id))
+        }) else {
+            return None;
+        };
+        smart_data(rt, &drive_obj, id)
     }
 }
 
