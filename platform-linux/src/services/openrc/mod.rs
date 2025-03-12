@@ -18,7 +18,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fs::OpenOptions;
@@ -146,13 +145,15 @@ impl OpenRC {
                 let description_cstr =
                     unsafe { (self.fn_rc_service_description)(rc_string.value, std::ptr::null()) };
                 let description = if !description_cstr.is_null() {
-                    let description = unsafe { CStr::from_ptr(description_cstr) }.to_string_lossy();
+                    let description = unsafe { CStr::from_ptr(description_cstr) }
+                        .to_string_lossy()
+                        .to_string();
                     unsafe {
                         libc::free(description_cstr as *mut libc::c_void);
                     }
                     description
                 } else {
-                    Cow::<str>::from("")
+                    String::new()
                 };
 
                 let state = unsafe { (self.fn_rc_service_state)(rc_string.value) };
@@ -202,7 +203,7 @@ impl OpenRC {
                         description: if description.is_empty() {
                             None
                         } else {
-                            Some(description.to_string())
+                            Some(description)
                         },
                         enabled: !rl_name.is_empty(),
                         running: state == State::RcServiceStarted,
@@ -234,13 +235,15 @@ impl OpenRC {
                 let description_cstr =
                     unsafe { (self.fn_rc_service_description)(rc_string.value, std::ptr::null()) };
                 let description = if !description_cstr.is_null() {
-                    let description = unsafe { CStr::from_ptr(description_cstr) }.to_string_lossy();
+                    let description = unsafe { CStr::from_ptr(description_cstr) }
+                        .to_string_lossy()
+                        .to_string();
                     unsafe {
                         libc::free(description_cstr as *mut libc::c_void);
                     }
                     description
                 } else {
-                    Cow::<str>::from("")
+                    String::new()
                 };
 
                 let state = unsafe { (self.fn_rc_service_state)(rc_string.value) };
