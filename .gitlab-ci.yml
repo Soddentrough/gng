@@ -1,0 +1,63 @@
+image: "ubuntu:25.04"
+
+stages:
+  - build
+
+.shared:
+  setup_apt:
+    - rm -rf /etc/apt/sources.list.d
+    - echo 'deb http://archive.ubuntu.com/ubuntu plucky main restricted universe multiverse' > /etc/apt/sources.list
+    - echo 'deb http://archive.ubuntu.com/ubuntu plucky-updates main restricted universe multiverse' >> /etc/apt/sources.list
+    - echo 'deb http://archive.ubuntu.com/ubuntu plucky-security main restricted universe multiverse' >> /etc/apt/sources.list
+    - apt-get update && apt-get dist-upgrade -y
+
+  setup_apt_ports:
+    - rm -rf /etc/apt/sources.list.d
+    - echo 'deb http://ports.ubuntu.com/ubuntu-ports plucky main restricted universe multiverse' > /etc/apt/sources.list
+    - echo 'deb http://ports.ubuntu.com/ubuntu-ports plucky-updates main restricted universe multiverse' >> /etc/apt/sources.list
+    - echo 'deb http://ports.ubuntu.com/ubuntu-ports plucky-security main restricted universe multiverse' >> /etc/apt/sources.list
+    - apt-get update && apt-get dist-upgrade -y
+
+  install_deps:
+    - apt-get install -y build-essential curl cmake git protobuf-compiler python3-pip libdrm-dev libgbm-dev libudev-dev pkg-config mold
+    - ln -sf /usr/bin/mold /usr/bin/ld
+
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    - export PATH="$HOME/.cargo/bin:$PATH"
+    - cargo install toml2json
+
+    - pip3 install meson ninja --break-system-packages
+
+check-fmt:
+  stage: build
+  before_script:
+    - !reference [ ".shared", "setup_apt" ]
+    - !reference [ ".shared", "install_deps" ]
+  script:
+    - ./support/check-cargo-fmt.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+build-job-x86:
+  stage: build
+  before_script:
+    - !reference [ ".shared", "setup_apt" ]
+    - !reference [ ".shared", "install_deps" ]
+  script:
+    - meson setup _build -Dbuildtype=release -Dskip-codegen=true
+    - ninja -C _build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+build-job-arm:
+  stage: build
+  tags:
+    - saas-linux-medium-arm64
+  before_script:
+    - !reference [ ".shared", "setup_apt_ports" ]
+    - !reference [ ".shared", "install_deps" ]
+  script:
+    - meson setup _build -Dbuildtype=release -Dskip-codegen=true
+    - ninja -C _build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
