@@ -7,8 +7,10 @@ cargo_build = custom_target(
     install : true,
     install_dir : get_option('bindir'),
     command : [
-        'env', cargo_env,
-        cargo_bin, 'build',
-        cargo_opt, '&&', 'cp', meson.project_build_root() / 'src' / build_opt / 'magpie', '@OUTPUT@',
+        'sh', '-c', 'env '
+        + ' env '.join(cargo_env)
+        + ' ' + cargo_bin.full_path() + ' build ' + ' '.join(cargo_opt)
+        + ' ' + '&&'
+        + ' ' + 'cp ' + meson.project_build_root() + '/src' + '/' + build_opt + '/magpie' + ' ' + '@OUTPUT@'
     ]
 )
