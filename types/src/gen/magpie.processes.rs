@@ -101,6 +101,22 @@ pub mod processes_response {
     pub struct ProcessMap {
         #[prost(map="uint32, message", tag="1")]
         pub processes: ::std::collections::HashMap<u32, super::Process>,
+        #[prost(oneof="process_map::NetworkStatsError", tags="2, 3")]
+        pub network_stats_error: ::core::option::Option<process_map::NetworkStatsError>,
+    }
+    /// Nested message and enum types in `ProcessMap`.
+    pub mod process_map {
+        #[derive(serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        #[derive(strum::EnumIter)]
+        #[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, Copy, PartialEq, ::prost::Oneof)]
+        pub enum NetworkStatsError {
+            #[prost(message, tag="2")]
+            LibraryMissing(super::super::LibraryMissingError),
+            #[prost(message, tag="3")]
+            PermissionsError(super::super::PermissionsError),
+        }
     }
     #[derive(serde::Serialize, serde::Deserialize)]
     #[serde(rename_all = "snake_case")]
@@ -121,6 +137,18 @@ pub mod processes_response {
 #[allow(clippy::derive_partial_eq_without_eq)]
 #[derive(Clone, Copy, PartialEq, ::prost::Message)]
 pub struct ProcessesResponseError {
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, Copy, PartialEq, ::prost::Message)]
+pub struct LibraryMissingError {
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, Copy, PartialEq, ::prost::Message)]
+pub struct PermissionsError {
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

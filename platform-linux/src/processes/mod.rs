@@ -21,13 +21,23 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::io::Read;
-use std::time::Instant;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use arrayvec::ArrayString;
-use magpie_platform::processes::Process;
+use regex::RegexBuilder;
+use tokio::io::{AsyncReadExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::mpsc::error::TryRecvError;
+use tokio::sync::mpsc::{channel, Receiver, Sender};
+use tokio::time::timeout;
+
+use magpie_platform::processes::{NetworkStatsError, PermissionsError, Process};
 
 pub use linux_process::ProcessStats;
 pub use manager::ProcessManager;
+
+use crate::util::async_runtime;
 
 mod cgroup;
 mod io;
@@ -60,6 +70,33 @@ fn open_cmdline(pid: u32) -> Option<std::fs::File> {
     Some(cmdline_file)
 }
 
+#[derive(Debug, Default)]
+pub struct NethogsRecord {
+    pub _name: String,
+    pub pid: u32,
+    pub _device_name: String,
+    pub sent_bytes: u64,
+    pub recv_bytes: u64,
+}
+
+impl NethogsRecord {
+    pub fn new(
+        name: String,
+        pid: u32,
+        device_name: String,
+        sent_bytes: u64,
+        recv_bytes: u64,
+    ) -> Self {
+        Self {
+            _name: name,
+            pid,
+            _device_name: device_name,
+            sent_bytes,
+            recv_bytes,
+        }
+    }
+}
+
 fn exe_path(pid: u32) -> ArrayString<20> {
     const MAX_PATH_LEN: usize = "/proc/".len() + "/exe".len() + MAX_U32_LEN;
 
@@ -81,6 +118,132 @@ fn task_path(pid: u32) -> ArrayString<21> {
 pub struct ProcessCache {
     processes: HashMap<u32, Process>,
     process_stats: HashMap<u32, ProcessStats>,
+    network_stats_error: Option<NetworkStatsError>,
+
+    nethogs_reciever: Receiver<NethogsRecord>,
+    nethogs_process_lut: HashMap<u32, NethogsRecord>,
+}
+
+async fn run_nethogs(sender: Sender<NethogsRecord>) {
+    let mut cmd = Command::new("nethogs");
+    cmd.arg("-v");
+    cmd.arg("2");
+    cmd.arg("-C");
+
+    // Specify that we want the command's standard output piped back to us.
+    // By default, standard input/output/error will be inherited from the
+    // current process (for example, this means that standard input will
+    // come from the keyboard and standard output/error will go directly to
+    // the terminal if this process is invoked from the command line).
+    cmd.stdout(Stdio::piped());
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        _ => {
+            log::warn!("Failed to spawn nethogs process");
+            return;
+        }
+    };
+
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        _ => {
+            log::warn!("Failed to get stdout of nethogs process");
+            return;
+        }
+    };
+
+    // needed to escape ncurses output
+    let mut nethogs_term = vt100::Parser::new(1000, 250, 0);
+
+    let mut reader = BufReader::new(stdout);
+
+    // Ensure the child process is spawned in the runtime so it can
+    // make progress on its own while we await for any output.
+    async_runtime().spawn(async move {
+        match child.wait().await {
+            Ok(status) => {
+                log::warn!("Nethogs exited with status: {}", status);
+            }
+            Err(err) => {
+                log::warn!("Failed to wait for nethogs exited with error: {}", err);
+            }
+        }
+    });
+
+    let mut got_data = false;
+
+    let nethogs_regex =
+        match RegexBuilder::new(r"^\s*(\d+|\?) (.{8}) (.*?)\s+(.{7})([ \d.]{12})([ \d.]{12})B")
+            .multi_line(true)
+            .build()
+        {
+            Ok(p) => p,
+            Err(e) => {
+                log::warn!("Failed to build nethogs regex {}", e);
+                return;
+            }
+        };
+
+    loop {
+        match timeout(Duration::from_millis(20), reader.read_u8()).await {
+            Ok(line) => {
+                got_data = true;
+                match line {
+                    Ok(charr) => {
+                        nethogs_term.process(&[charr]);
+                    }
+                    Err(err) => {
+                        log::warn!("read failed: {}", err);
+                        break;
+                    }
+                }
+            }
+            Err(_) => {
+                if got_data {
+                    for (_, [pid, _user, command_line, iface, sent_b, recv_b]) in nethogs_regex
+                        .captures_iter(nethogs_term.screen().contents().as_str())
+                        .map(|c| c.extract())
+                    {
+                        if pid == "?" {
+                            continue;
+                        }
+
+                        let pid = match pid.parse::<u32>() {
+                            Ok(pid) => pid,
+                            _ => {
+                                continue;
+                            }
+                        };
+
+                        let sent_b = match sent_b.trim().parse::<f64>() {
+                            Ok(sent_b) => sent_b as u64,
+                            _ => continue,
+                        };
+
+                        let recv_b = match recv_b.trim().parse::<f64>() {
+                            Ok(recv_b) => recv_b as u64,
+                            _ => continue,
+                        };
+
+                        // ignore result, just keep sending
+                        let _ = sender
+                            .send(NethogsRecord::new(
+                                command_line.into(),
+                                pid,
+                                iface.into(),
+                                sent_b,
+                                recv_b,
+                            ))
+                            .await;
+                    }
+                }
+
+                got_data = false;
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        }
+    }
 }
 
 impl magpie_platform::processes::ProcessCache for ProcessCache {
@@ -88,9 +251,17 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
     where
         Self: Sized,
     {
+        let (tx, rx): (Sender<NethogsRecord>, Receiver<NethogsRecord>) = channel(1000);
+
+        async_runtime().spawn(run_nethogs(tx));
+
         Self {
             processes: HashMap::new(),
             process_stats: HashMap::new(),
+
+            network_stats_error: None,
+            nethogs_reciever: rx,
+            nethogs_process_lut: HashMap::new(),
         }
     }
 
@@ -111,6 +282,25 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
         read_buffer.reserve(512);
 
         let now = Instant::now();
+
+        let nethogs_process_lut = &mut self.nethogs_process_lut;
+        nethogs_process_lut.clear();
+
+        loop {
+            match self.nethogs_reciever.try_recv() {
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    log::debug!("Nethogs process channel closed");
+                    self.network_stats_error =
+                        Some(NetworkStatsError::PermissionsError(PermissionsError {}));
+                    break;
+                }
+                Ok(item) => {
+                    nethogs_process_lut.insert(item.pid, item);
+                    self.network_stats_error = None;
+                }
+            }
+        }
 
         let proc = match std::fs::read_dir("/proc") {
             Ok(proc) => proc,
@@ -185,8 +375,14 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 })
                 .unwrap_or([0; 7]);
 
-            let total_net_sent = 0_u64;
-            let total_net_recv = 0_u64;
+            let total_net_sent = nethogs_process_lut
+                .get(&pid)
+                .map(|it| it.sent_bytes)
+                .unwrap_or(0);
+            let total_net_recv = nethogs_process_lut
+                .get(&pid)
+                .map(|it| it.recv_bytes)
+                .unwrap_or(0);
 
             let (mut process, mut stats) = match old_processes.remove(&pid) {
                 None => (Process::default(), ProcessStats::default()),
@@ -216,6 +412,14 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                         as f32
                         / delta_time.as_secs_f32();
                     process.usage_stats.disk_usage = (read_speed + write_speed) / 2.;
+
+                    let prev_send_bytes = stats.raw_stats.net_bytes_sent;
+                    let prev_recv_bytes = stats.raw_stats.net_bytes_recv;
+
+                    process.usage_stats.network_usage = ((total_net_sent + total_net_recv)
+                        - (prev_send_bytes + prev_recv_bytes))
+                        as f32
+                        / delta_time.as_secs_f32();
 
                     process.children.clear();
 
@@ -366,5 +570,9 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
 
     fn cached_entries(&self) -> &HashMap<u32, Process> {
         &self.processes
+    }
+
+    fn cached_network_stats_error(&self) -> &Option<NetworkStatsError> {
+        &self.network_stats_error
     }
 }
