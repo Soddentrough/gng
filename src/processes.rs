@@ -39,11 +39,13 @@ pub fn handle_request(kind: Option<ProcessesRequestKind>) -> nng::Buffer {
     let response = match kind {
         Some(ProcessesRequestKind::ProcessMap(..)) => {
             dbg_request_name = "ProcessMap";
-            let disks = cache.processes();
+            let processes = cache.processes();
+            let network_status = cache.processes_network_status();
             Response {
                 body: Some(ResponseBody::Processes(ProcessesResponse {
                     response: Some(ProcessesResponseKind::Processes(ProcessMap {
-                        processes: disks,
+                        processes,
+                        network_stats_error: network_status,
                     })),
                 })),
             }

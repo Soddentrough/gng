@@ -1,6 +1,6 @@
-/* sys_info_v2/gatherer/build/build.rs
+/* build.rs
  *
- * Copyright 2023 Romeo Calota
+ * Copyright 2025 Mission Center Developers
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,6 +17,7 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+use std::collections::HashMap;
 use std::io::Read;
 use std::sync::OnceLock;
 
@@ -112,7 +113,8 @@ fn patch_program() -> &'static str {
         .as_str()
 }
 
-fn prepare_third_party_sources() -> Result<Vec<std::path::PathBuf>, Box<dyn std::error::Error>> {
+fn prepare_third_party_sources(
+) -> Result<HashMap<String, std::path::PathBuf>, Box<dyn std::error::Error>> {
     let third_party_path = std::path::PathBuf::from(&format!(
         "{}/3rdparty",
         std::env::var("CARGO_MANIFEST_DIR")?
@@ -122,7 +124,7 @@ fn prepare_third_party_sources() -> Result<Vec<std::path::PathBuf>, Box<dyn std:
     std::fs::create_dir_all(&out_dir)?;
     let out_dir = std::path::PathBuf::from(out_dir).canonicalize()?;
 
-    let mut result = vec![];
+    let mut result = HashMap::new();
 
     for dir in std::fs::read_dir(&third_party_path)?.filter_map(|d| d.ok()) {
         if !dir.file_type()?.is_dir() {
@@ -133,11 +135,11 @@ fn prepare_third_party_sources() -> Result<Vec<std::path::PathBuf>, Box<dyn std:
             let file_name = entry.file_name();
             let entry_name = file_name.to_string_lossy();
             if entry_name.ends_with(".json") {
-                let package: Package =
+                let mut package: Package =
                     serde_json::from_str(&std::fs::read_to_string(entry.path())?)?;
 
                 let extracted_path = out_dir.join(&package.directory);
-                result.push(extracted_path.clone());
+                result.insert(std::mem::take(&mut package.name), extracted_path.clone());
                 if extracted_path.exists() {
                     break;
                 }
@@ -256,7 +258,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rustc-link-arg=--emit-relocs");
 
     let dirs = prepare_third_party_sources()?;
-    build_nvtop(&dirs[0])?;
+    build_nvtop(
+        dirs.get("nvtop")
+            .expect("NVTOP sources were not properly prepared"),
+    )?;
 
     Ok(())
 }

@@ -34,7 +34,7 @@ use fan::{FanCache, FanHandler};
 use gpus::{Gpu, GpuCache, GpusHandler};
 use memory::{Memory, MemoryCache, MemoryDevice, MemoryHandler};
 use network::{Connection, NetworkCache, NetworkHandler};
-use processes::{Process, ProcessCache, ProcessManager, ProcessesHandler};
+use processes::{NetworkStatsError, Process, ProcessCache, ProcessManager, ProcessesHandler};
 use services::{Service, ServiceCache, ServiceManager, ServicesHandler};
 
 pub mod apps;
@@ -250,6 +250,10 @@ where
 
     pub fn processes(&self) -> HashMap<u32, Process> {
         self.processes.local_cache.lock().clone()
+    }
+
+    pub fn processes_network_status(&self) -> Option<NetworkStatsError> {
+        self.processes.network_stats_error.lock().clone()
     }
 
     pub fn terminate_processes(&self, pids: Vec<u32>) {
