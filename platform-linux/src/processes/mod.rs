@@ -21,16 +21,13 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::io::Read;
-use std::process::Stdio;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use arrayvec::ArrayString;
 use regex::RegexBuilder;
-use tokio::io::{AsyncReadExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{channel, Receiver, Sender};
-use tokio::time::timeout;
+use virtual_terminal::Output;
 
 use magpie_platform::processes::{NetworkStatsError, PermissionsError, Process};
 
@@ -125,56 +122,19 @@ pub struct ProcessCache {
 }
 
 async fn run_nethogs(sender: Sender<NethogsRecord>) {
-    let mut cmd = Command::new("nethogs");
-    cmd.arg("-v");
-    cmd.arg("2");
-    cmd.arg("-C");
+    let cmd = virtual_terminal::Command::new("nethogs")
+        .terminal_size((250, 1000))
+        .arg("-v")
+        .arg("2")
+        .arg("-C");
 
-    // Specify that we want the command's standard output piped back to us.
-    // By default, standard input/output/error will be inherited from the
-    // current process (for example, this means that standard input will
-    // come from the keyboard and standard output/error will go directly to
-    // the terminal if this process is invoked from the command line).
-    cmd.stdout(Stdio::piped());
-
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        _ => {
-            log::warn!("Failed to spawn nethogs process");
-            return;
-        }
-    };
-
-    let stdout = match child.stdout.take() {
-        Some(stdout) => stdout,
-        _ => {
-            log::warn!("Failed to get stdout of nethogs process");
-            return;
-        }
-    };
-
-    // needed to escape ncurses output
     let mut nethogs_term = vt100::Parser::new(1000, 250, 0);
 
-    let mut reader = BufReader::new(stdout);
-
-    // Ensure the child process is spawned in the runtime so it can
-    // make progress on its own while we await for any output.
-    async_runtime().spawn(async move {
-        match child.wait().await {
-            Ok(status) => {
-                log::warn!("Nethogs exited with status: {}", status);
-            }
-            Err(err) => {
-                log::warn!("Failed to wait for nethogs exited with error: {}", err);
-            }
-        }
-    });
-
-    let mut got_data = false;
+    let out_rx = cmd.out_rx();
+    async_runtime().spawn(cmd.run());
 
     let nethogs_regex =
-        match RegexBuilder::new(r"^\s*(\d+|\?) (.{8}) (.*?)\s+(.{7})([ \d.]{12})([ \d.]{12})B")
+        match RegexBuilder::new(r"^\s*(\d+|\?) (.{8}) (.*?)\s+(.{7})([ \d.]{12})([ \d.]{12})[Bb]")
             .multi_line(true)
             .build()
         {
@@ -185,22 +145,21 @@ async fn run_nethogs(sender: Sender<NethogsRecord>) {
             }
         };
 
-    loop {
-        match timeout(Duration::from_millis(20), reader.read_u8()).await {
-            Ok(line) => {
-                got_data = true;
-                match line {
-                    Ok(charr) => {
-                        nethogs_term.process(&[charr]);
-                    }
-                    Err(err) => {
-                        log::warn!("read failed: {}", err);
-                        break;
-                    }
-                }
+    // TODO report the difference between no nethogs and no perms
+    // let mut is_alive = false;
+
+    while let Ok(msg) = out_rx.recv().await {
+        match msg {
+            Output::Pid(pid) => {
+                log::debug!("Nethogs PID: {}", pid);
+                // is_alive = true;
             }
-            Err(_) => {
-                if got_data {
+            Output::Stdout(out) => {
+                nethogs_term.process(&out);
+
+                let (_, cursor_col) = nethogs_term.screen().cursor_position();
+
+                if cursor_col == 0 {
                     for (_, [pid, _user, command_line, iface, sent_b, recv_b]) in nethogs_regex
                         .captures_iter(nethogs_term.screen().contents().as_str())
                         .map(|c| c.extract())
@@ -238,9 +197,16 @@ async fn run_nethogs(sender: Sender<NethogsRecord>) {
                             .await;
                     }
                 }
+            }
+            Output::Error(err) => {
+                log::warn!("Nethogs stderr: {}", err);
+            }
+            Output::Terminated(e) => {
+                if let Some(code) = e {
+                    log::warn!("Nethogs exited with code {}", code);
+                }
 
-                got_data = false;
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                break;
             }
         }
     }
@@ -284,7 +250,7 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
         let now = Instant::now();
 
         let nethogs_process_lut = &mut self.nethogs_process_lut;
-        nethogs_process_lut.clear();
+        let mut has_cleared = false;
 
         loop {
             match self.nethogs_reciever.try_recv() {
@@ -296,11 +262,17 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                     break;
                 }
                 Ok(item) => {
+                    if !has_cleared {
+                        nethogs_process_lut.clear();
+                        has_cleared = true;
+                    }
                     nethogs_process_lut.insert(item.pid, item);
                     self.network_stats_error = None;
                 }
             }
         }
+
+        log::debug!("LUT: {:?}", nethogs_process_lut);
 
         let proc = match std::fs::read_dir("/proc") {
             Ok(proc) => proc,
@@ -416,8 +388,17 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                     let prev_send_bytes = stats.raw_stats.net_bytes_sent;
                     let prev_recv_bytes = stats.raw_stats.net_bytes_recv;
 
-                    process.usage_stats.network_usage = ((total_net_sent + total_net_recv)
-                        - (prev_send_bytes + prev_recv_bytes))
+                    if prev_send_bytes + prev_recv_bytes > total_net_sent + total_net_recv {
+                        log::warn!(
+                            "Process {} had negative network usage {} -> {}",
+                            pid,
+                            prev_send_bytes + prev_recv_bytes,
+                            total_net_sent + total_net_recv
+                        );
+                    }
+
+                    process.usage_stats.network_usage = (total_net_sent + total_net_recv)
+                        .saturating_sub(prev_send_bytes + prev_recv_bytes)
                         as f32
                         / delta_time.as_secs_f32();
 

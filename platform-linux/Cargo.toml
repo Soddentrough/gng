@@ -20,6 +20,7 @@ trim-in-place = "0.1"
 udisks2 = "0.3"
 vt100 = "0.15.2"
 regex = "1.11.1"
+virtual-terminal = "0.1.4"
 
 [dependencies.egl]
 package = "khronos-egl"
