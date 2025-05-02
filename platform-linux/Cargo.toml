@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 anyhow = "1.0"
-app-rummage = "0.2.7"
+app-rummage = "0.2.8"
 arrayvec = "0.7"
 ash = "0.38"
 bincode = "1.3"

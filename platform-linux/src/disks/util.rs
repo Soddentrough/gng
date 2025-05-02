@@ -353,7 +353,7 @@ pub fn block(rt: &Handle, object: &Object, disk_id: &str) -> Option<BlockProxy<'
     let block = match sync!(rt, object.block()) {
         Ok(block) => block,
         Err(e) => {
-            log::error!("Failed to find block {disk_id}: {e}",);
+            log::warn!("Failed to find block {disk_id}: {e}",);
             return None;
         }
     };
