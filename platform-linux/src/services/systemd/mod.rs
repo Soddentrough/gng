@@ -93,6 +93,7 @@ pub struct SystemD {
     systemd1: SystemDManagerProxy<'static>,
     service_cache: HashMap<String, (Service, (Proxy<'static>, Proxy<'static>))>,
 
+    subscribe_ok: bool,
     full_refresh_required: Arc<AtomicBool>,
 
     to_remove: Vec<String>,
@@ -121,47 +122,54 @@ impl SystemD {
 
         let rt = async_runtime();
         let systemd1 = sync!(rt, SystemDManagerProxy::new(&bus))?;
-        sync!(rt, systemd1.subscribe())?;
 
         let full_refresh_required = Arc::new(AtomicBool::new(true));
 
-        rt.spawn({
-            let systemd1 = systemd1.clone();
-            let full_refresh_required = full_refresh_required.clone();
-            async move {
-                let mut unit_files_changed = match systemd1.receive_unit_files_changed().await {
-                    Ok(unit_files_changed) => unit_files_changed,
-                    Err(e) => {
-                        log::error!("Failed to receive unit files changed: {e}");
-                        return;
-                    }
-                };
-
-                let mut reloading = match systemd1.receive_reloading().await {
-                    Ok(reloading) => reloading,
-                    Err(e) => {
-                        log::error!("Failed to receive reloading: {e}");
-                        return;
-                    }
-                };
-
-                loop {
-                    tokio::select! {
-                        _ = unit_files_changed.next() => {
-                            full_refresh_required.store(true, Ordering::Release);
+        let subscribe_ok = if let Err(err) = sync!(rt, systemd1.subscribe()) {
+            log::error!("Failed to subscribe to SystemD notifications, service refresh will be significantly more expensive: {err}");
+            false
+        } else {
+            rt.spawn({
+                let systemd1 = systemd1.clone();
+                let full_refresh_required = full_refresh_required.clone();
+                async move {
+                    let mut unit_files_changed = match systemd1.receive_unit_files_changed().await {
+                        Ok(unit_files_changed) => unit_files_changed,
+                        Err(e) => {
+                            log::error!("Failed to receive unit files changed: {e}");
+                            return;
                         }
-                        _ = reloading.next() => {
-                            full_refresh_required.store(true, Ordering::Release);
+                    };
+
+                    let mut reloading = match systemd1.receive_reloading().await {
+                        Ok(reloading) => reloading,
+                        Err(e) => {
+                            log::error!("Failed to receive reloading: {e}");
+                            return;
+                        }
+                    };
+
+                    loop {
+                        tokio::select! {
+                            _ = unit_files_changed.next() => {
+                                full_refresh_required.store(true, Ordering::Release);
+                            }
+                            _ = reloading.next() => {
+                                full_refresh_required.store(true, Ordering::Release);
+                            }
                         }
                     }
                 }
-            }
-        });
+            });
+
+            true
+        };
 
         Ok(Self {
             systemd1,
             service_cache: HashMap::new(),
 
+            subscribe_ok,
             full_refresh_required,
 
             to_remove: Vec::new(),
@@ -174,15 +182,22 @@ impl SystemD {
 
         if self
             .full_refresh_required
-            .fetch_and(false, Ordering::Acquire)
+            .fetch_and(!self.subscribe_ok, Ordering::Acquire)
         {
             let mut unit_files = list_unit_files();
 
-            let mut services: Vec<_> = if !unit_files.is_empty() {
+            let mut services = Vec::new();
+            if !unit_files.is_empty() {
                 let unit_files = unit_files.drain().collect::<Vec<_>>();
-                sync!(rt, self.systemd1.list_units_by_names(&unit_files))?
-            } else {
-                sync!(rt, self.systemd1.list_units())?
+                services =
+                    sync!(rt, self.systemd1.list_units_by_names(&unit_files)).unwrap_or_else(|e| {
+                        log::warn!("Failed to list unit files: {e}");
+                        Vec::new()
+                    })
+            }
+
+            if services.is_empty() {
+                services = sync!(rt, self.systemd1.list_units())?
                     .drain(..)
                     .filter(|s| {
                         s.0.ends_with(".service")
@@ -190,7 +205,7 @@ impl SystemD {
                             || s.0.ends_with(".socket")
                     })
                     .collect()
-            };
+            }
 
             for service in self.service_cache.keys() {
                 if !services.iter().any(|(name, ..)| name == service) {
