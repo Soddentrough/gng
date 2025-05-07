@@ -56,11 +56,13 @@ impl FanCache {
         // do not change the case here. we report how it is, not how it ought to be.
         let fan_label = std::fs::read_to_string(format!("{}/fan{}_label", parent_dir_str, findex))
             .map(|it| it.trim().to_owned())
-            .ok();
+            .ok()
+            .and_then(|it| if it.is_empty() { None } else { Some(it) });
         let temp_label =
             std::fs::read_to_string(format!("{}/temp{}_label", parent_dir_str, findex))
                 .map(|it| it.trim().to_owned())
-                .ok();
+                .ok()
+                .and_then(|it| if it.is_empty() { None } else { Some(it) });
 
         let pwm_percent = match std::fs::read_to_string(format!("{}/pwm{}", parent_dir_str, findex))
         {
