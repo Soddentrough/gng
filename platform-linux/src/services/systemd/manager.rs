@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn test_disable_enable_service() -> Result<(), anyhow::Error> {
-        let systemd = SystemD::new()?;
+        let mut systemd = SystemD::new()?;
         let svc_mgr = ServiceManager::new()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn test_stop_start_service() -> Result<(), anyhow::Error> {
-        let systemd = SystemD::new()?;
+        let mut systemd = SystemD::new()?;
         let svc_mgr = ServiceManager::new()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn test_restart_service() -> Result<(), anyhow::Error> {
-        let systemd = SystemD::new()?;
+        let mut systemd = SystemD::new()?;
         let svc_mgr = ServiceManager::new()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
