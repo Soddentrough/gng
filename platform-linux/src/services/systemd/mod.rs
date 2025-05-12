@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use thiserror::Error;
-use zbus::export::futures_util::StreamExt;
+use zbus::export::ordered_stream::OrderedStreamExt;
 use zbus::zvariant::OwnedObjectPath;
 use zbus::Proxy;
 
