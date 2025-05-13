@@ -22,8 +22,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use futures_lite::StreamExt;
 use thiserror::Error;
-use zbus::export::ordered_stream::OrderedStreamExt;
 use zbus::zvariant::OwnedObjectPath;
 use zbus::Proxy;
 
