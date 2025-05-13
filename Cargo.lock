@@ -1171,6 +1171,7 @@ dependencies = [
  "cc",
  "drm",
  "flate2",
+ "futures-lite",
  "gbm",
  "glob",
  "khronos-egl",
