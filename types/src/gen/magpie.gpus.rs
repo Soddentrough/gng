@@ -110,19 +110,23 @@ pub struct Gpu {
     pub pcie_gen: ::core::option::Option<u32>,
     #[prost(uint32, optional, tag="21")]
     pub pcie_lanes: ::core::option::Option<u32>,
-    #[prost(enumeration="OpenGlVariant", optional, tag="22")]
+    #[prost(uint32, optional, tag="22")]
+    pub max_pcie_gen: ::core::option::Option<u32>,
+    #[prost(uint32, optional, tag="23")]
+    pub max_pcie_lanes: ::core::option::Option<u32>,
+    #[prost(enumeration="OpenGlVariant", optional, tag="24")]
     pub opengl_variant: ::core::option::Option<i32>,
-    #[prost(message, optional, tag="23")]
-    pub opengl_version: ::core::option::Option<ApiVersion>,
-    #[prost(message, optional, tag="24")]
-    pub vulkan_version: ::core::option::Option<ApiVersion>,
     #[prost(message, optional, tag="25")]
-    pub metal_version: ::core::option::Option<ApiVersion>,
+    pub opengl_version: ::core::option::Option<ApiVersion>,
     #[prost(message, optional, tag="26")]
-    pub directx_version: ::core::option::Option<ApiVersion>,
+    pub vulkan_version: ::core::option::Option<ApiVersion>,
     #[prost(message, optional, tag="27")]
-    pub opencl_version: ::core::option::Option<ApiVersion>,
+    pub metal_version: ::core::option::Option<ApiVersion>,
     #[prost(message, optional, tag="28")]
+    pub directx_version: ::core::option::Option<ApiVersion>,
+    #[prost(message, optional, tag="29")]
+    pub opencl_version: ::core::option::Option<ApiVersion>,
+    #[prost(message, optional, tag="30")]
     pub cuda_version: ::core::option::Option<ApiVersion>,
     #[prost(bool, required, tag="32")]
     pub encode_decode_shared: bool,

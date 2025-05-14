@@ -146,6 +146,123 @@ pub fn shared_mem_total(pci_id: &ArrayString<16>, buffer: &mut String) -> Option
         .and_then(|_| buffer.trim().parse::<u64>().ok())
 }
 
+pub fn max_pcie_speed(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> {
+    const SYS_PATH_CAP: usize = "/sys/bus/pci/devices/".len() + 16 + "/mem_info_gtt_total".len();
+
+    let mut path = ArrayString::<SYS_PATH_CAP>::new();
+    let _ = write!(&mut path, "/sys/bus/pci/devices/{pci_id}/max_link_speed");
+
+    let mut file = match std::fs::OpenOptions::new()
+        .read(true)
+        .open(&path)
+        .or({
+            let mut pci_id_lower = pci_id.clone();
+            for c in unsafe { pci_id_lower.as_bytes_mut() } {
+                c.make_ascii_lowercase();
+            }
+
+            path.clear();
+            let _ = write!(
+                &mut path,
+                "/sys/bus/pci/devices/{pci_id_lower}/max_link_speed"
+            );
+
+            std::fs::OpenOptions::new().read(true).open(&path)
+        })
+        .or({
+            let mut pci_id_upper = pci_id.clone();
+            for c in unsafe { pci_id_upper.as_bytes_mut() } {
+                c.make_ascii_uppercase();
+            }
+
+            path.clear();
+            let _ = write!(
+                &mut path,
+                "/sys/bus/pci/devices/{pci_id_upper}/max_link_speed"
+            );
+
+            std::fs::OpenOptions::new().read(true).open(&path)
+        }) {
+        Ok(f) => f,
+        Err(e) => {
+            log::debug!("Failed to open {}: {}", path, e);
+            return None;
+        }
+    };
+
+    file.read_to_string(buffer).ok().and_then(|_| {
+        let content = buffer.trim();
+        if content.ends_with(" GT/s PCIe") {
+            let last_line = content.lines().last().unwrap();
+            let number = last_line.split_whitespace().next().unwrap();
+            if let Some(number) = Some(number) {
+                match number {
+                    "2.5" => Some(1),
+                    "5.0" => Some(2),
+                    "8.0" => Some(3),
+                    "16.0" => Some(4),
+                    "32.0" => Some(5),
+                    "64.0" => Some(6),
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    })
+}
+
+pub fn max_pcie_width(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> {
+    const SYS_PATH_CAP: usize = "/sys/bus/pci/devices/".len() + 16 + "/mem_info_gtt_total".len();
+
+    let mut path = ArrayString::<SYS_PATH_CAP>::new();
+    let _ = write!(&mut path, "/sys/bus/pci/devices/{pci_id}/max_link_width");
+
+    let mut file = match std::fs::OpenOptions::new()
+        .read(true)
+        .open(&path)
+        .or({
+            let mut pci_id_lower = pci_id.clone();
+            for c in unsafe { pci_id_lower.as_bytes_mut() } {
+                c.make_ascii_lowercase();
+            }
+
+            path.clear();
+            let _ = write!(
+                &mut path,
+                "/sys/bus/pci/devices/{pci_id_lower}/max_link_width"
+            );
+
+            std::fs::OpenOptions::new().read(true).open(&path)
+        })
+        .or({
+            let mut pci_id_upper = pci_id.clone();
+            for c in unsafe { pci_id_upper.as_bytes_mut() } {
+                c.make_ascii_uppercase();
+            }
+
+            path.clear();
+            let _ = write!(
+                &mut path,
+                "/sys/bus/pci/devices/{pci_id_upper}/max_link_width"
+            );
+
+            std::fs::OpenOptions::new().read(true).open(&path)
+        }) {
+        Ok(f) => f,
+        Err(e) => {
+            log::debug!("Failed to open {}: {}", path, e);
+            return None;
+        }
+    };
+
+    file.read_to_string(buffer)
+        .ok()
+        .and_then(|_| buffer.lines().last().unwrap().trim().parse::<u32>().ok())
+}
+
 pub fn ven_dev_ids(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<(u32, u32)> {
     const SYS_PATH_CAP: usize = "/sys/bus/pci/devices/".len() + 16 + "/uevent".len();
 
