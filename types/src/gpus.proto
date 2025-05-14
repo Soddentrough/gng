@@ -70,13 +70,15 @@ message Gpu {
   optional float decoder_percent = 19;
   optional uint32 pcie_gen = 20;
   optional uint32 pcie_lanes = 21;
-  optional OpenGLVariant opengl_variant = 22;
-  optional ApiVersion opengl_version = 23;
-  optional ApiVersion vulkan_version = 24;
-  optional ApiVersion metal_version = 25;
-  optional ApiVersion directx_version = 26;
-  optional ApiVersion opencl_version = 27;
-  optional ApiVersion cuda_version = 28;
+  optional uint32 max_pcie_gen = 22;
+  optional uint32 max_pcie_lanes = 23;
+  optional OpenGLVariant opengl_variant = 24;
+  optional ApiVersion opengl_version = 25;
+  optional ApiVersion vulkan_version = 26;
+  optional ApiVersion metal_version = 27;
+  optional ApiVersion directx_version = 28;
+  optional ApiVersion opencl_version = 29;
+  optional ApiVersion cuda_version = 30;
   required bool encode_decode_shared = 32;
   map<uint32, Process> processes = 33;
 }

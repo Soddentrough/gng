@@ -102,8 +102,6 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
             let mut gpu_list = gpu_list.write().unwrap();
             let gpu_list = gpu_list.deref_mut();
 
-            let mut buffer = String::with_capacity(1024);
-
             let mut device = gpu_list.next;
             while device != gpu_list {
                 let dev: &nvtop::GpuInfo = unsafe { core::mem::transmute(device) };
@@ -113,7 +111,9 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
                     continue;
                 };
 
-                let Some((vendor_id, device_id)) = util::ven_dev_ids(&pci_id, &mut buffer) else {
+                let Some((vendor_id, device_id)) =
+                    util::ven_dev_ids(&pci_id, &mut String::with_capacity(1024))
+                else {
                     continue;
                 };
 
@@ -213,8 +213,6 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
             log::warn!("Unable to fix dynamic GPU info from process info");
         }
 
-        let mut buffer = String::new();
-
         let mut device: *mut nvtop::ListHead = gpu_list.next;
         while device != gpu_list {
             let dev: &nvtop::GpuInfo = unsafe { core::mem::transmute(device) };
@@ -306,8 +304,10 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
                 } else {
                     None
                 };
-            gpu.total_shared_memory = util::shared_mem_total(&pci_id, &mut buffer);
-            gpu.used_shared_memory = util::shared_mem_used(&pci_id, &mut buffer);
+            gpu.total_shared_memory = util::shared_mem_total(&pci_id, &mut String::new());
+            gpu.used_shared_memory = util::shared_mem_used(&pci_id, &mut String::new());
+            gpu.max_pcie_gen = util::max_pcie_speed(&pci_id, &mut String::new());
+            gpu.max_pcie_lanes = util::max_pcie_width(&pci_id, &mut String::new());
             gpu.encoder_percent = {
                 // FIXME: Concession, if the value is 0, we assume it might be valid even if the
                 //        validity check fails.
