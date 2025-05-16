@@ -108,7 +108,7 @@ fn refresh_memory(memory: &mut Memory) {
     }
 }
 
-pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) {
+pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) -> u64 {
     let mut cmd = Command::new("udevadm");
     cmd.arg("info")
         .arg("-q")
@@ -124,7 +124,7 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) {
                     "Failed to read memory device information, host command execution failed: {}",
                     std::str::from_utf8(output.stderr.as_slice()).unwrap_or("Unknown error")
                 );
-                return;
+                return 0;
             }
 
             match std::str::from_utf8(output.stdout.as_slice()) {
@@ -134,7 +134,7 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) {
                         "Failed to read memory device information, host command execution failed: {:?}",
                         err
                     );
-                    return;
+                    return 0;
                 }
             }
         }
@@ -143,7 +143,7 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) {
                 "Failed to read memory device information, host command execution failed: {:?}",
                 err
             );
-            return;
+            return 0;
         }
     };
 
@@ -151,18 +151,30 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) {
     let mut cmd_output_str_index = 0; // Index for what character we are at in the string
     let mut module_index = 0; // Index for what RAM module we are working with
     let mut speed_fallback = 0; // If CONFIGURED_SPEED_MTS is not available, use SPEED_MTS
+    let mut max_devices: u64 = 0;
 
-    loop {
-        if cmd_output_str_index >= cmd_output_str.len() {
-            // We reached the end of the command output
-            break;
-        }
-
+    while cmd_output_str_index < cmd_output_str.len() {
         let to_parse = cmd_output_str.trim();
         let mem_dev_string = format!("MEMORY_DEVICE_{}_", module_index);
         let mem_dev_str = mem_dev_string.as_str();
         cmd_output_str_index = match to_parse.find(mem_dev_str) {
             None => {
+                // prolly overkill
+                for line in to_parse[(cmd_output_str_index - mem_dev_string.len())..]
+                    .trim()
+                    .lines()
+                {
+                    let mut split = line.trim().split("=");
+                    let key = split.next().map_or("", |s| s).trim();
+                    let value = split.next().map_or("", |s| s).trim();
+
+                    match key {
+                        "MEMORY_ARRAY_NUM_DEVICES" => {
+                            max_devices = value.parse::<u64>().map_or(0, |s| s)
+                        }
+                        e => println!("{}", e),
+                    }
+                }
                 break;
             }
             Some(cmd_output_str_index) => cmd_output_str_index,
@@ -224,6 +236,8 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) {
             _ => {}
         }
     }
+
+    max_devices
 }
 
 impl magpie_platform::memory::MemoryCache for MemoryCache {
@@ -232,12 +246,11 @@ impl magpie_platform::memory::MemoryCache for MemoryCache {
         Self: Sized,
     {
         let mut devices = Vec::new();
-        read_memory_device_info(&mut devices);
+        let mut memory = Memory::default();
 
-        Self {
-            memory: Memory::default(),
-            devices,
-        }
+        memory.max_devices = read_memory_device_info(&mut devices);
+
+        Self { memory, devices }
     }
 
     fn refresh(&mut self) {

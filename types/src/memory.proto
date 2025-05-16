@@ -79,6 +79,7 @@ message Memory {
   required uint64 direct_map4k = 54;
   required uint64 direct_map2m = 55;
   required uint64 direct_map1g = 56;
+  required uint64 max_devices = 57;
 }
 
 message MemoryDevice {
