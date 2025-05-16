@@ -117,6 +117,8 @@ pub struct Memory {
     pub direct_map2m: u64,
     #[prost(uint64, required, tag="56")]
     pub direct_map1g: u64,
+    #[prost(uint64, required, tag="57")]
+    pub max_devices: u64,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
