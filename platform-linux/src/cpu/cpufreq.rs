@@ -102,7 +102,7 @@ pub fn current() -> u64 {
         let mut result = 0;
         for line in cpuinfo
             .split('\n')
-            .filter(|line| line.starts_with("cpu MHz\t") || line.starts_with("clock\t"))
+            .filter(|line| line.starts_with("cpu MHz\t") || line.starts_with("CPU MHz\t") || line.starts_with("clock\t"))
         {
             result = line
                 .split(':')
