@@ -37,8 +37,8 @@ features = ["drm-support"]
 path = "../platform"
 
 [dependencies.nix]
-version = "0.29"
-features = ["process"]
+version = "0.30"
+features = ["process", "feature"]
 
 [dependencies.phf]
 version = "0.11"
@@ -46,7 +46,7 @@ default-features = false
 features = ["macros"]
 
 [dependencies.rusqlite]
-version = "0.33"
+version = "0.35"
 features = ["bundled"]
 
 [dependencies.serde]
