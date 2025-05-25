@@ -160,7 +160,7 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) -> u64 {
         cmd_output_str_index = match to_parse.find(mem_dev_str) {
             None => {
                 // prolly overkill
-                for line in to_parse[(cmd_output_str_index - mem_dev_string.len())..]
+                for line in to_parse[cmd_output_str_index.saturating_sub(mem_dev_string.len())..]
                     .trim()
                     .lines()
                 {
