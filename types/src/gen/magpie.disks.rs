@@ -73,6 +73,14 @@ pub struct Disk {
     pub ejectable: bool,
     #[prost(uint32, optional, tag="15")]
     pub temperature_milli_k: ::core::option::Option<u32>,
+    #[prost(string, optional, tag="16")]
+    pub serial_number: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag="17")]
+    pub world_wide_name: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(uint64, optional, tag="18")]
+    pub rotation_rate: ::core::option::Option<u64>,
+    #[prost(uint64, required, tag="19")]
+    pub sector_size: u64,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

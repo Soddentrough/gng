@@ -59,6 +59,10 @@ message Disk {
   required uint64 tx_bytes_total = 13;
   required bool ejectable = 14;
   optional uint32 temperature_milli_k = 15;
+  optional string serial_number = 16;
+  optional string world_wide_name = 17;
+  optional uint64 rotation_rate = 18;
+  required uint64 sector_size = 19;
 }
 
 message SmartData {
