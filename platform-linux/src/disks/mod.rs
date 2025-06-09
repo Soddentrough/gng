@@ -21,6 +21,7 @@
 use std::collections::HashSet;
 
 use phf::phf_set;
+use udisks2::drive::RotationRate;
 
 use magpie_platform::disks::Disk;
 
@@ -128,9 +129,10 @@ impl magpie_platform::disks::DisksCache for DisksCache {
             }
 
             let mut block_proxy = None;
-            let mut drive_obj = None;
+            let mut block_obj = None;
 
             let mut drive_proxy = None;
+            let mut drive_obj = None;
             let mut drive_ata = None;
 
             let mut partitions = Vec::new();
@@ -148,11 +150,12 @@ impl magpie_platform::disks::DisksCache for DisksCache {
                         drive_obj = Some(obj);
                     }
                     block_proxy = Some(bp);
+                    block_obj = Some(object);
                 }
             }
 
-            let (mut disk, stats) = match prev_disk_index {
-                Some(i) => (prev_disks.swap_remove(i), prev_stats.swap_remove(i)),
+            let (mut disk, stats, is_new) = match prev_disk_index {
+                Some(i) => (prev_disks.swap_remove(i), prev_stats.swap_remove(i), false),
                 None => {
                     let mut disk = Disk::default();
 
@@ -173,7 +176,46 @@ impl magpie_platform::disks::DisksCache for DisksCache {
                         .and_then(|proxy| sync!(rt, proxy.ejectable()).ok())
                         .unwrap_or(false);
 
-                    (disk, Stats::default())
+                    let wwn_str = if let Some(nvme_proxy) = block_obj
+                        .as_ref()
+                        .and_then(|obj| sync!(rt, obj.nvme_namespace()).ok())
+                    {
+                        sync!(rt, nvme_proxy.wwn()).ok()
+                    } else {
+                        drive_proxy
+                            .as_ref()
+                            .and_then(|proxy| sync!(rt, proxy.wwn()).ok())
+                    }
+                    .unwrap_or(String::from(""));
+
+                    // blank means none
+                    disk.world_wide_name = if wwn_str == "" { None } else { Some(wwn_str) };
+
+                    let serial = drive_proxy
+                        .as_ref()
+                        .and_then(|proxy| sync!(rt, proxy.serial()).ok())
+                        .unwrap_or("".to_string());
+
+                    // blank means none
+                    disk.serial_number = if serial == "" { None } else { Some(serial) };
+
+                    disk.rotation_rate = drive_proxy
+                        .as_ref()
+                        .and_then(|proxy| sync!(rt, proxy.rotation_rate()).ok())
+                        .map(|rotation_rate| match rotation_rate {
+                            RotationRate::Unknown => None,
+                            RotationRate::NonRotating => None,
+                            RotationRate::Rotating(rate) => {
+                                if rate >= 0 {
+                                    Some(rate as u64)
+                                } else {
+                                    None
+                                }
+                            }
+                        })
+                        .unwrap_or(None);
+
+                    (disk, Stats::default(), true)
                 }
             };
 
