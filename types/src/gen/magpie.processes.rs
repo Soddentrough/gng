@@ -64,8 +64,56 @@ pub struct KillProcessesRequest {
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::derive_partial_eq_without_eq)]
 #[derive(Clone, PartialEq, ::prost::Message)]
+pub struct InterruptProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct User1ProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct User2ProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct HangupProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ContinueProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct SuspendProcessesRequest {
+    #[prost(uint32, repeated, packed="false", tag="1")]
+    pub pids: ::prost::alloc::vec::Vec<u32>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(clippy::derive_partial_eq_without_eq)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ProcessesRequest {
-    #[prost(oneof="processes_request::Request", tags="1, 2, 3")]
+    #[prost(oneof="processes_request::Request", tags="1, 2, 3, 4, 5, 6, 7, 8, 9")]
     pub request: ::core::option::Option<processes_request::Request>,
 }
 /// Nested message and enum types in `ProcessesRequest`.
@@ -82,6 +130,18 @@ pub mod processes_request {
         Terminate(super::TerminateProcessesRequest),
         #[prost(message, tag="3")]
         Kill(super::KillProcessesRequest),
+        #[prost(message, tag="4")]
+        Interrupt(super::InterruptProcessesRequest),
+        #[prost(message, tag="5")]
+        Hangup(super::HangupProcessesRequest),
+        #[prost(message, tag="6")]
+        Continue(super::ContinueProcessesRequest),
+        #[prost(message, tag="7")]
+        Suspend(super::SuspendProcessesRequest),
+        #[prost(message, tag="8")]
+        User1(super::User1ProcessesRequest),
+        #[prost(message, tag="9")]
+        User2(super::User2ProcessesRequest),
     }
 }
 #[derive(serde::Serialize, serde::Deserialize)]
