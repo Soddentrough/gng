@@ -52,6 +52,7 @@ pub fn current() -> u64 {
     #[inline(always)]
     fn read_sys_cpufreq() -> Option<u64> {
         let mut result = 0_u64;
+        let mut count = 0;
 
         let sys_dev_cpu = match std::fs::read_dir("/sys/devices/system/cpu") {
             Ok(d) => d,
@@ -79,11 +80,12 @@ pub fn current() -> u64 {
                 continue;
             };
 
-            result = result.max(freq);
+            result += freq;
+            count += 1;
         }
 
         if result > 0 {
-            Some(result / 1000)
+            Some(result / count / 1000)
         } else {
             None
         }
@@ -100,21 +102,22 @@ pub fn current() -> u64 {
         };
 
         let mut result = 0;
+        let mut count = 0;
         for line in cpuinfo.split('\n').filter(|line| {
             line.starts_with("cpu MHz\t")
                 || line.starts_with("CPU MHz\t")
                 || line.starts_with("clock\t")
         }) {
-            result = line
+            result += line
                 .split(':')
                 .last()
                 .and_then(|val| val.replace("MHz", "").trim().parse::<f64>().ok())
                 .map(|speed| speed as u64)
-                .unwrap_or_default()
-                .max(result);
+                .unwrap_or_default();
+            count += 1;
         }
 
-        Some(result)
+        Some(result / count)
     }
 
     if let Some(freq) = read_sys_cpufreq() {
