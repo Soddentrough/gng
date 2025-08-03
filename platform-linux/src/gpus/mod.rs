@@ -306,8 +306,6 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
                 };
             gpu.total_shared_memory = util::shared_mem_total(&pci_id, &mut String::new());
             gpu.used_shared_memory = util::shared_mem_used(&pci_id, &mut String::new());
-            gpu.max_pcie_gen = util::max_pcie_speed(&pci_id, &mut String::new());
-            gpu.max_pcie_lanes = util::max_pcie_width(&pci_id, &mut String::new());
             gpu.encoder_percent = {
                 // FIXME: Concession, if the value is 0, we assume it might be valid even if the
                 //        validity check fails.
@@ -342,16 +340,33 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
                 if gpu_info_valid!(dev.dynamic_info, GpuInfoDynamicInfoValid::PcieLinkGenValid) {
                     Some(dev.dynamic_info.pcie_link_gen)
                 } else {
-                    None
+                    util::pcie_speed(&pci_id, &mut String::new())
                 };
+
             gpu.pcie_lanes = if gpu_info_valid!(
                 dev.dynamic_info,
                 GpuInfoDynamicInfoValid::PcieLinkWidthValid
             ) {
                 Some(dev.dynamic_info.pcie_link_width)
             } else {
-                None
+                util::pcie_width(&pci_id, &mut String::new())
             };
+
+            gpu.max_pcie_gen = util::max_pcie_speed(&pci_id, &mut String::new());
+            gpu.max_pcie_lanes = util::max_pcie_width(&pci_id, &mut String::new());
+
+            if let Some(max_pcie_gen) = gpu.max_pcie_gen {
+                if let Some(pcie_gen) = gpu.pcie_gen {
+                    if let Some(max_pcie_lanes) = gpu.max_pcie_lanes {
+                        if let Some(pcie_lanes) = gpu.pcie_lanes {
+                            if max_pcie_gen < pcie_gen || max_pcie_lanes < pcie_lanes {
+                                gpu.max_pcie_gen = None;
+                                gpu.max_pcie_lanes = None;
+                            }
+                        }
+                    }
+                }
+            }
 
             gpu.processes.clear();
             for i in 0..dev.processes_count as usize {
