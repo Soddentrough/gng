@@ -54,18 +54,18 @@ pub fn current() -> u64 {
         let mut result = 0_u64;
         let mut count = 0;
 
-        let sys_dev_cpu = match std::fs::read_dir("/sys/devices/system/cpu") {
+        let sys_dev_cpu = match std::fs::read_dir("/sys/devices/system/cpu/cpufreq") {
             Ok(d) => d,
             Err(e) => {
                 log::debug!(
-                    "Failed to read frequency: Failed to open `/sys/devices/system/cpu`: {e}"
+                    "Failed to read frequency: Failed to open `/sys/devices/system/cpu/cpufreq`: {e}"
                 );
                 return None;
             }
         };
 
         let cpu_entries = sys_dev_cpu.filter_map(|d| d.ok()).filter(|d| {
-            d.file_name().as_bytes().starts_with(b"cpu")
+            d.file_name().as_bytes().starts_with(b"policy")
                 && d.file_type().is_ok_and(|ty| ty.is_dir())
         });
 
@@ -74,7 +74,7 @@ pub fn current() -> u64 {
             buffer.clear();
 
             let mut path = cpu.path();
-            path.push("cpufreq/scaling_cur_freq");
+            path.push("scaling_cur_freq");
 
             let Some(freq) = read_u64(path.to_string_lossy().as_ref(), "current frequency") else {
                 continue;
