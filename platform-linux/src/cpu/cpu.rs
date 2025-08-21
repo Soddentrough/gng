@@ -19,7 +19,7 @@
  */
 
 use std::collections::HashSet;
-use std::sync::OnceLock;
+use std::{path::PathBuf, sync::OnceLock};
 
 use sysinfo::{CpuRefreshKind, RefreshKind, System};
 
@@ -123,4 +123,67 @@ pub fn temperature() -> Option<f32> {
     }
 
     None
+}
+
+pub fn power_drawn() -> Option<u64> {
+    static POWER_DRAW_PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let power_draw_path = POWER_DRAW_PATH.get_or_init(|| {
+        let dir = match std::fs::read_dir("/sys/class/powercap") {
+            Ok(d) => d,
+            Err(e) => {
+                log::warn!("Failed to open `/sys/class/powercap`: {e}");
+                return None;
+            }
+        };
+
+        for mut entry in dir
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| path.is_dir())
+        {
+            let mut name = entry.clone();
+            name.push("name");
+            let name = match std::fs::read_to_string(name) {
+                Ok(name) => name.trim().to_ascii_lowercase(),
+                Err(_) => continue,
+            };
+            if name.starts_with("package") {
+                entry.push("energy_uj");
+                match std::fs::read_to_string(&entry) {
+                    Ok(_) => return Some(entry),
+                    Err(e) => {
+                        log::warn!(
+                            "Failed to read power drawn from `{}`, skipping: {e}",
+                            entry.display()
+                        );
+                    }
+                }
+            }
+        }
+        None
+    });
+    if let Some(power_draw_path) = power_draw_path {
+        let power_draw = match std::fs::read_to_string(power_draw_path) {
+            Ok(uj) => uj,
+            Err(e) => {
+                log::warn!(
+                    "Failed to read power drawn from `{}`: {e}",
+                    power_draw_path.display()
+                );
+                return None;
+            }
+        };
+        match power_draw.trim().parse::<u64>() {
+            Ok(power_draw) => Some(power_draw),
+            Err(e) => {
+                log::warn!(
+                    "Failed to parse power draw from `{}`: {e}",
+                    power_draw_path.display()
+                );
+                None
+            }
+        }
+    } else {
+        None
+    }
 }
