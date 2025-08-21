@@ -109,6 +109,14 @@ impl CpuCache {
         info.frequency_driver = cpufreq::driver();
         info.frequency_governor = cpufreq::governor();
         info.power_preference = cpufreq::power_preference();
+        if let Some(power_drawn_new) = cpu::power_drawn() {
+            info.power_draw_w = Some(
+                power_drawn_new.saturating_sub(info.power_drawn_uj.unwrap_or(power_drawn_new))
+                    as f32
+                    / 1_000_000.,
+            );
+            info.power_drawn_uj = Some(power_drawn_new);
+        }
     }
 }
 
