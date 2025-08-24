@@ -18,18 +18,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use phf::phf_set;
-use udisks2::drive::RotationRate;
 
 use magpie_platform::disks::Disk;
 
 use crate::{async_runtime, sync, system_bus};
 
+use crate::disks::disk_wrapper::DiskWrapper;
 pub use manager::DisksManager;
 use stats::Stats;
 
+mod disk_wrapper;
 mod manager;
 mod smart_data;
 mod stats;
@@ -52,6 +53,8 @@ pub struct DisksCache {
     ignored: HashSet<String>,
 
     udisks2: Option<udisks2::Client>,
+
+    disk_wrappers: HashMap<String, DiskWrapper>,
 }
 
 impl magpie_platform::disks::DisksCache for DisksCache {
@@ -68,6 +71,7 @@ impl magpie_platform::disks::DisksCache for DisksCache {
                     stats: Vec::new(),
                     ignored: HashSet::new(),
                     udisks2: None,
+                    disk_wrappers: HashMap::new(),
                 };
             }
         };
@@ -86,6 +90,7 @@ impl magpie_platform::disks::DisksCache for DisksCache {
             stats: Vec::new(),
             ignored: HashSet::new(),
             udisks2,
+            disk_wrappers: HashMap::new(),
         }
     }
 
@@ -128,103 +133,33 @@ impl magpie_platform::disks::DisksCache for DisksCache {
                 }
             }
 
-            let mut block_proxy = None;
-            let mut block_obj = None;
-
-            let mut drive_proxy = None;
-            let mut drive_obj = None;
-            let mut drive_ata = None;
-
-            let mut partitions = Vec::new();
-            let mut filesystems = Vec::new();
-
-            if let Some((udisks2, object)) =
-                udisks2.and_then(|client| util::object(client, disk_id).map(|obj| (client, obj)))
-            {
-                partitions = util::partitions(rt, udisks2, &object);
-                filesystems = util::filesystems(rt, udisks2, &partitions);
-                if let Some(bp) = util::block(rt, &object, disk_id) {
-                    if let Some(obj) = util::drive(rt, udisks2, &bp, disk_id) {
-                        drive_proxy = sync!(rt, obj.drive()).ok();
-                        drive_ata = sync!(rt, obj.drive_ata()).ok();
-                        drive_obj = Some(obj);
-                    }
-                    block_proxy = Some(bp);
-                    block_obj = Some(object);
+            if !self.disk_wrappers.contains_key(disk_id) {
+                if let Some((udisks2, object)) = udisks2
+                    .and_then(|client| util::object(client, disk_id).map(|obj| (client, obj)))
+                {
+                    self.disk_wrappers.insert(
+                        disk_id.to_string(),
+                        sync!(rt, DiskWrapper::new(disk_id, udisks2, object)),
+                    );
                 }
             }
 
-            let (mut disk, stats, is_new) = match prev_disk_index {
-                Some(i) => (prev_disks.swap_remove(i), prev_stats.swap_remove(i), false),
-                None => {
-                    let mut disk = Disk::default();
-
-                    let drive_nvme = drive_obj
-                        .as_ref()
-                        .and_then(|obj| sync!(rt, obj.nvme_controller()).ok());
-
-                    disk.id = disk_id.to_string();
-                    disk.model = util::model(disk_id);
-                    disk.kind =
-                        util::kind(rt, disk_id, drive_proxy.as_ref()).map(|kind| kind.into());
-                    disk.smart_interface =
-                        util::smart_interface(drive_ata.as_ref(), drive_nvme.as_ref())
-                            .map(|kind| kind.into());
-                    disk.is_system = util::is_system(disk_id, rt, &filesystems);
-                    disk.ejectable = drive_proxy
-                        .as_ref()
-                        .and_then(|proxy| sync!(rt, proxy.ejectable()).ok())
-                        .unwrap_or(false);
-
-                    let wwn_str = if let Some(nvme_proxy) = block_obj
-                        .as_ref()
-                        .and_then(|obj| sync!(rt, obj.nvme_namespace()).ok())
-                    {
-                        sync!(rt, nvme_proxy.wwn()).ok()
-                    } else {
-                        drive_proxy
-                            .as_ref()
-                            .and_then(|proxy| sync!(rt, proxy.wwn()).ok())
-                    }
-                    .unwrap_or(String::from(""));
-
-                    // blank means none
-                    disk.world_wide_name = if wwn_str == "" { None } else { Some(wwn_str) };
-
-                    let serial = drive_proxy
-                        .as_ref()
-                        .and_then(|proxy| sync!(rt, proxy.serial()).ok())
-                        .unwrap_or("".to_string());
-
-                    // blank means none
-                    disk.serial_number = if serial == "" { None } else { Some(serial) };
-
-                    disk.rotation_rate = drive_proxy
-                        .as_ref()
-                        .and_then(|proxy| sync!(rt, proxy.rotation_rate()).ok())
-                        .map(|rotation_rate| match rotation_rate {
-                            RotationRate::Unknown => None,
-                            RotationRate::NonRotating => None,
-                            RotationRate::Rotating(rate) => {
-                                if rate >= 0 {
-                                    Some(rate as u64)
-                                } else {
-                                    None
-                                }
-                            }
-                        })
-                        .unwrap_or(None);
-
-                    (disk, Stats::default(), true)
-                }
+            let Some(disk_wrapper) = self.disk_wrappers.get_mut(disk_id) else {
+                continue;
             };
 
-            let mut new_stats = Stats::load(disk_id);
+            let (mut disk, stats) = match prev_disk_index {
+                Some(i) => (prev_disks.swap_remove(i), prev_stats.swap_remove(i)),
+                None => (
+                    sync!(rt, disk_wrapper.create_disk_obj()),
+                    disk_wrapper.create_stats(),
+                ),
+            };
+
+            let mut new_stats = disk_wrapper.create_stats();
             new_stats.update(&stats, &mut disk);
 
-            disk.capacity_bytes = util::capacity(rt, disk_id, block_proxy.as_ref()).unwrap_or(0);
-            disk.formatted_bytes = util::formatted(rt, &partitions, &filesystems);
-            disk.temperature_milli_k = util::temperature(disk_id, rt, drive_ata.as_ref());
+            sync!(rt, disk_wrapper.update_disk_obj(&mut disk, udisks2));
 
             self.disks.push(disk);
             self.stats.push(new_stats);

@@ -167,7 +167,7 @@ impl magpie_platform::disks::DisksManager for DisksManager {
         let rt = async_runtime();
 
         let Some(drive_obj) = util::object(&udisks2, id).and_then(|obj| {
-            util::block(rt, &obj, id).and_then(|bp| util::drive(rt, udisks2, &bp, id))
+            sync!(rt, util::block(&obj, id)).and_then(|bp| sync!(rt, util::drive(udisks2, &bp, id)))
         }) else {
             return None;
         };
