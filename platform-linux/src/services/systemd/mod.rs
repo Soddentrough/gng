@@ -330,6 +330,13 @@ impl SystemD {
         let enabled = unit_proxy.get_property::<String>("UnitFileState").await?;
         service.enabled = enabled.to_ascii_lowercase() == "enabled";
 
+        // Get the active state to update running and failed flags
+        let active_state = unit_proxy.get_property::<String>("ActiveState").await?;
+        let active_state: ActiveState = active_state.as_str().into();
+
+        service.running = active_state == ActiveState::Active;
+        service.failed = active_state == ActiveState::Failed;
+
         let pid = service_proxy.get_property::<u32>("MainPID").await?;
         let user = service_proxy.get_property::<String>("User").await?;
         let group = service_proxy.get_property::<String>("Group").await?;
