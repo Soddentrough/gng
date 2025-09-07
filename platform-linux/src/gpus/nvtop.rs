@@ -77,6 +77,7 @@ pub enum GpuInfoStaticInfoValid {
     NumberSharedCoresValid,
     L2CacheSizeValid,
     NumberExecEnginesValid,
+    NumberEnginesValid,
     StaticInfoCount,
 }
 
@@ -93,6 +94,7 @@ pub struct GpuInfoStaticInfo {
     pub n_shared_cores: u32,
     pub l2cache_size: u32,
     pub n_exec_engines: u32,
+    pub engine_count: u32,
     pub integrated_graphics: u8,
     pub encode_decode_shared: u8,
     pub valid: [u8; (GPU_INFO_STATIC_INFO_COUNT + 7) / 8],
