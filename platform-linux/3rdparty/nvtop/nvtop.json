@@ -1,8 +1,8 @@
 {
   "package-name": "nvtop",
-  "directory": "nvtop-73291884d926445e499d6b9b71cb7a9bdbc7c393",
-  "source-url": "https://github.com/Syllo/nvtop/archive/73291884d926445e499d6b9b71cb7a9bdbc7c393.tar.gz",
-  "source-hash": "e1c001b592f5132bb5a00154f2151ba9547b3ff0dc031c4453f5e19153e64cf1",
+  "directory": "nvtop-339ee0b10a64ec51f43d27357b0068a40f16e9e4",
+  "source-url": "https://github.com/Syllo/nvtop/archive/339ee0b10a64ec51f43d27357b0068a40f16e9e4.tar.gz",
+  "source-hash": "334e9909290171676785816c986a288b4913b10441e0744bfabfbca319bd3e55",
   "patches": [
     "patches/nvtop-amdgpu-h.patch",
     "patches/nvtop-amdgpu_drm-h.patch",
