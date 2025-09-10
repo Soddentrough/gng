@@ -22,11 +22,13 @@ use magpie_platform::cpu::Cpu;
 
 use crate::cpu_count;
 
+use power_draw::PowerDraw;
 use ticks::Ticks;
 
 mod cache;
 mod cpu;
 mod cpufreq;
+mod power_draw;
 mod system;
 mod ticks;
 mod virt;
@@ -35,6 +37,7 @@ pub struct CpuCache {
     info: Cpu,
     ticks_prev: Ticks,
     core_ticks_prev: Vec<Ticks>,
+    power_draw: Option<PowerDraw>,
 
     refresh_fn: fn(&mut Self),
 }
@@ -109,14 +112,11 @@ impl CpuCache {
         info.frequency_driver = cpufreq::driver();
         info.frequency_governor = cpufreq::governor();
         info.power_preference = cpufreq::power_preference();
-        if let Some(power_drawn_new) = cpu::power_drawn() {
-            info.power_draw_w = Some(
-                power_drawn_new.saturating_sub(info.power_drawn_uj.unwrap_or(power_drawn_new))
-                    as f32
-                    / 1_000_000.,
-            );
-            info.power_drawn_uj = Some(power_drawn_new);
-        }
+        info.power_draw_w = if let Some(power_draw) = &mut self.power_draw {
+            power_draw.update()
+        } else {
+            None
+        };
     }
 }
 
@@ -136,6 +136,7 @@ impl magpie_platform::cpu::CpuCache for CpuCache {
             info,
             ticks_prev: Ticks::default(),
             core_ticks_prev: core_ticks,
+            power_draw: PowerDraw::default(),
 
             refresh_fn: Self::update_static_info,
         }

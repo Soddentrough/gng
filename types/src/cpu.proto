@@ -46,8 +46,7 @@ message Cpu {
   optional string frequency_driver = 20;
   optional string frequency_governor = 21;
   optional string power_preference = 22;
-  optional uint64 power_drawn_uj = 23;
-  optional float power_draw_w = 24;
+  optional float power_draw_w = 23;
 }
 
 message CpuRequest {}

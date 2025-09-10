@@ -49,9 +49,7 @@ pub struct Cpu {
     pub frequency_governor: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag="22")]
     pub power_preference: ::core::option::Option<::prost::alloc::string::String>,
-    #[prost(uint64, optional, tag="23")]
-    pub power_drawn_uj: ::core::option::Option<u64>,
-    #[prost(float, optional, tag="24")]
+    #[prost(float, optional, tag="23")]
     pub power_draw_w: ::core::option::Option<f32>,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
