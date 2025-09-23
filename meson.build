@@ -7,11 +7,6 @@ project('magpie',
 
 cargo_bin = find_program('cargo')
 
-# Check that the protobuf compiler is available and fail early if not
-if get_option('skip-codegen') == false
-    find_program('protoc', required : true)
-endif
-
 find_program('cmake', required : true)
 
 c_compiler = meson.get_compiler('c')
@@ -25,10 +20,6 @@ cargo_env += ['CARGO_HOME=' + meson.project_build_root() / 'cargo-home']
 
 rustflags = []
 cargo_features = []
-
-if get_option('skip-codegen')
-    cargo_features += ['skip-codegen']
-endif
 
 if cargo_features.length() > 0
     cargo_opt += ['--features=' + ','.join(cargo_features)]

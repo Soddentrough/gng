@@ -18,11 +18,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#[cfg(not(feature = "skip-codegen"))]
 include!(concat!(env!("OUT_DIR"), "/magpie.disks.rs"));
-
-#[cfg(feature = "skip-codegen")]
-include!("gen/magpie.disks.rs");
 
 use smart_data::TestResult;
 

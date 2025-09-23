@@ -39,11 +39,7 @@ use crate::services::{
     RequestServiceRestart, RequestServiceStart, RequestServiceStop, ServicesRequest,
 };
 
-#[cfg(not(feature = "skip-codegen"))]
 include!(concat!(env!("OUT_DIR"), "/magpie.ipc.rs"));
-
-#[cfg(feature = "skip-codegen")]
-include!("gen/magpie.ipc.rs");
 
 pub fn req_get_apps() -> Request {
     Request {
