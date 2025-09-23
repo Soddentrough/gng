@@ -1,26 +1,28 @@
 extern crate prost_build;
 
 fn main() {
-    #[cfg(not(feature = "skip-codegen"))]
     prost_build::Config::new()
         .enum_attribute(".", "#[derive(strum::EnumIter)]")
         .type_attribute(
             ".",
             "#[derive(serde::Serialize, serde::Deserialize)] #[serde(rename_all = \"snake_case\")]",
         )
-        .compile_protos(
-            &[
-                "src/apps.proto",
-                "src/common.proto",
-                "src/cpu.proto",
-                "src/gpus.proto",
-                "src/ipc.proto",
-                "src/memory.proto",
-                "src/network.proto",
-                "src/processes.proto",
-                "src/services.proto",
-            ],
-            &["src/"],
+        .compile_fds(
+            protox::compile(
+                &[
+                    "src/apps.proto",
+                    "src/common.proto",
+                    "src/cpu.proto",
+                    "src/gpus.proto",
+                    "src/ipc.proto",
+                    "src/memory.proto",
+                    "src/network.proto",
+                    "src/processes.proto",
+                    "src/services.proto",
+                ],
+                &["src/"],
+            )
+            .expect("Failed to compile protos"),
         )
         .unwrap();
 }

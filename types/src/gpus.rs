@@ -18,8 +18,4 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#[cfg(not(feature = "skip-codegen"))]
 include!(concat!(env!("OUT_DIR"), "/magpie.gpus.rs"));
-
-#[cfg(feature = "skip-codegen")]
-include!("gen/magpie.gpus.rs");

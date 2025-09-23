@@ -20,11 +20,7 @@
 
 use std::collections::HashMap;
 
-#[cfg(not(feature = "skip-codegen"))]
 include!(concat!(env!("OUT_DIR"), "/magpie.processes.rs"));
-
-#[cfg(feature = "skip-codegen")]
-include!("gen/magpie.processes.rs");
 
 impl ProcessUsageStats {
     pub fn merge(&mut self, other: &Self) {
