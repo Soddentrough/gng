@@ -8,9 +8,9 @@ skip-codegen = ["types/skip-codegen"]
 
 [dependencies]
 anyhow = "1.0"
-log = "0.4.22"
+log = "0.4"
 parking_lot = "0.12"
-rayon = "1.10"
+rayon = "1.11"
 
 [dependencies.types]
 package = "magpie-types"

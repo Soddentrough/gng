@@ -22,7 +22,7 @@ skip-codegen = ["magpie-platform/skip-codegen"]
 env_logger = "0.11"
 libc = "0.2"
 log = "0.4"
-prost = "0.13"
+prost = "0.14"
 signal-hook = "0.3"
 
 [dependencies.clap]
