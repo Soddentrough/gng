@@ -30,7 +30,7 @@ use std::io::{BufReader, Read, Write};
 use std::mem::size_of;
 use std::os::unix::net::UnixStream;
 
-use anyhow::{anyhow, Context};
+use anyhow::anyhow;
 use nix::{
     sys::wait::waitpid,
     unistd::{fork, ForkResult},
@@ -62,17 +62,15 @@ where
 
             waitpid(child, None)?;
 
-            let data: Result<T, String> = bincode::deserialize(&data_buf)
-                .context("Could not deserialize response from child")?;
-
-            data.map_err(|err| anyhow!("{err}"))
+            let res = bincode::serde::decode_from_slice(&data_buf, bincode::config::standard());
+            res.map(|(data, _)| data).map_err(|err| anyhow!("{err}"))
         }
         ForkResult::Child => {
             let response = f();
             log::debug!("Sending response to parent: {response:?}");
 
             let send_result = (|| {
-                let data = bincode::serialize(&response)?;
+                let data = bincode::serde::encode_to_vec(&response, bincode::config::standard())?;
                 tx.write_all(&data.len().to_ne_bytes())?;
                 tx.write_all(&data)?;
                 Ok::<_, anyhow::Error>(())
