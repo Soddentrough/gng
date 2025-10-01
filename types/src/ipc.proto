@@ -20,6 +20,7 @@
 
 syntax = "proto2";
 
+import "about.proto";
 import "apps.proto";
 import "cpu.proto";
 import "disks.proto";
@@ -34,15 +35,16 @@ package magpie.ipc;
 
 message Request {
     oneof body {
-        magpie.apps.AppsRequest get_apps = 1;
-        magpie.cpu.CpuRequest get_cpu = 2;
-        magpie.disks.DisksRequest get_disks = 3;
-        magpie.fan.FansRequest get_fans = 4;
-        magpie.gpus.GpusRequest get_gpus = 5;
-        magpie.memory.MemoryRequest get_memory = 6;
-        magpie.network.ConnectionsRequest get_connections = 7;
-        magpie.processes.ProcessesRequest get_processes = 8;
-        magpie.services.ServicesRequest get_services = 9;
+        magpie.about.AboutRequest get_about = 1;
+        magpie.apps.AppsRequest get_apps = 2;
+        magpie.cpu.CpuRequest get_cpu = 3;
+        magpie.disks.DisksRequest get_disks = 4;
+        magpie.fan.FansRequest get_fans = 5;
+        magpie.gpus.GpusRequest get_gpus = 6;
+        magpie.memory.MemoryRequest get_memory = 7;
+        magpie.network.ConnectionsRequest get_connections = 8;
+        magpie.processes.ProcessesRequest get_processes = 9;
+        magpie.services.ServicesRequest get_services = 10;
     }
 }
 
@@ -52,15 +54,16 @@ message Response {
     }
 
     oneof body {
-        magpie.apps.AppsResponse apps = 1;
-        magpie.cpu.CpuResponse cpu = 2;
-        magpie.disks.DisksResponse disks = 3;
-        magpie.fan.FansResponse fans = 4;
-        magpie.gpus.GpusResponse gpus = 5;
-        magpie.memory.MemoryResponse memory = 6;
-        magpie.network.ConnectionsResponse connections = 7;
-        magpie.processes.ProcessesResponse processes = 8;
-        magpie.services.ServicesResponse services = 9;
+        magpie.about.AboutResponse about = 1;
+        magpie.apps.AppsResponse apps = 2;
+        magpie.cpu.CpuResponse cpu = 3;
+        magpie.disks.DisksResponse disks = 4;
+        magpie.fan.FansResponse fans = 5;
+        magpie.gpus.GpusResponse gpus = 6;
+        magpie.memory.MemoryResponse memory = 7;
+        magpie.network.ConnectionsResponse connections = 8;
+        magpie.processes.ProcessesResponse processes = 9;
+        magpie.services.ServicesResponse services = 10;
         Error error = 32;
     }
 }

@@ -34,6 +34,7 @@ use magpie_platform::DataCache;
 #[cfg(target_os = "linux")]
 use magpie_platform_linux::DataCacheTypes;
 
+mod about;
 mod apps;
 mod cpu;
 mod disks;
@@ -100,6 +101,7 @@ fn handle_request(request_data: &[u8], socket: nng::nng_socket) {
 
     let response = if let Some(body) = req.body {
         match body {
+            RequestBody::GetAbout(_) => about::handle_request(),
             RequestBody::GetApps(_) => apps::handle_request(),
             RequestBody::GetCpu(_) => cpu::handle_request(),
             RequestBody::GetDisks(req) => disks::handle_request(req.request),

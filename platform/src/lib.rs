@@ -27,6 +27,7 @@ pub use parking_lot::Mutex;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 pub use types::IntoEnumIterator;
 
+use about::{About, AboutCache, AboutHandler};
 use apps::{App, AppCache, AppsHandler};
 use cpu::{Cpu, CpuCache, CpuHandler};
 use disks::{DiskSmartData, DisksCache, DisksHandler, DisksManager, DisksResponseErrorEjectFailed};
@@ -37,6 +38,7 @@ use network::{Connection, NetworkCache, NetworkHandler};
 use processes::{NetworkStatsError, Process, ProcessCache, ProcessManager, ProcessesHandler};
 use services::{Service, ServiceCache, ServiceManager, ServicesHandler};
 
+pub mod about;
 pub mod apps;
 pub mod cpu;
 pub mod disks;
@@ -49,6 +51,7 @@ pub mod processes;
 pub mod services;
 
 pub trait DataCacheTypes {
+    type AboutCache: AboutCache + Send;
     type AppCache: AppCache + Send;
     type CpuCache: CpuCache + Send;
     type DisksCache: DisksCache + Send;
@@ -67,6 +70,7 @@ pub struct DataCache<CT>
 where
     CT: DataCacheTypes,
 {
+    about: AboutHandler<CT::AboutCache>,
     apps: AppsHandler<CT::AppCache>,
     cpu: CpuHandler<CT::CpuCache>,
     disks: DisksHandler<CT::DisksCache, CT::DisksManager>,
@@ -86,6 +90,7 @@ where
 {
     pub fn new() -> Self {
         Self {
+            about: AboutHandler::new(),
             apps: AppsHandler::new(),
             cpu: CpuHandler::new(),
             disks: DisksHandler::new(),
@@ -130,6 +135,12 @@ where
         self.refresh_network_async();
         self.refresh_processes_async();
         self.refresh_services_async();
+    }
+
+    pub fn about(&'static self) -> About {
+        self.about.refresh();
+
+        self.about.local_cache.lock().clone()
     }
 
     pub fn refresh_apps(&'static self) {

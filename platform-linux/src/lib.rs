@@ -20,6 +20,7 @@
 
 use util::*;
 
+mod about;
 mod apps;
 mod config_dir;
 mod cpu;
@@ -35,6 +36,7 @@ mod util;
 pub struct DataCacheTypes;
 
 impl magpie_platform::DataCacheTypes for DataCacheTypes {
+    type AboutCache = about::AboutCache;
     type AppCache = apps::AppCache;
     type CpuCache = cpu::CpuCache;
     type DisksCache = disks::DisksCache;
