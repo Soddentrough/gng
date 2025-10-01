@@ -24,10 +24,10 @@ use std::str::from_utf8_unchecked;
 use std::sync::OnceLock;
 
 use libloading::{Library, Symbol};
-
-use crate::{async_runtime, sync, system_bus};
+use zbus::Connection;
 
 use super::{service, SystemDError, SystemDManagerProxy};
+use crate::{async_runtime, sync, system_bus, user_bus};
 
 #[allow(dead_code)]
 mod ffi {
@@ -100,7 +100,7 @@ fn systemd_lib() -> Option<&'static Library> {
 }
 
 impl ServiceManager {
-    pub fn new() -> Result<Self, SystemDError> {
+    pub fn system_manager() -> Result<Self, SystemDError> {
         let bus = match system_bus() {
             Some(bus) => bus,
             None => {
@@ -108,6 +108,21 @@ impl ServiceManager {
             }
         };
 
+        Self::new(bus)
+    }
+
+    pub fn user_manager() -> Result<Self, SystemDError> {
+        let bus = match user_bus() {
+            Some(bus) => bus,
+            None => {
+                return Err(SystemDError::DBusConnectionError);
+            }
+        };
+
+        Self::new(bus)
+    }
+
+    fn new(bus: &Connection) -> Result<Self, SystemDError> {
         let handle = match systemd_lib() {
             Some(l) => l,
             None => {
@@ -414,7 +429,7 @@ mod tests {
 
     #[test]
     fn test_service_logs() -> Result<(), anyhow::Error> {
-        let systemd = ServiceManager::new()?;
+        let systemd = ServiceManager::system_manager()?;
         let logs = systemd.service_logs("NetworkManager.service", NonZeroU32::new(883))?;
         dbg!(logs);
 
@@ -423,8 +438,8 @@ mod tests {
 
     #[test]
     fn test_disable_enable_service() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::new()?;
-        let svc_mgr = ServiceManager::new()?;
+        let mut systemd = SystemD::system_systemd()?;
+        let svc_mgr = ServiceManager::system_manager()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
 
@@ -452,8 +467,8 @@ mod tests {
 
     #[test]
     fn test_stop_start_service() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::new()?;
-        let svc_mgr = ServiceManager::new()?;
+        let mut systemd = SystemD::system_systemd()?;
+        let svc_mgr = ServiceManager::system_manager()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
 
@@ -471,8 +486,8 @@ mod tests {
 
     #[test]
     fn test_restart_service() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::new()?;
-        let svc_mgr = ServiceManager::new()?;
+        let mut systemd = SystemD::system_systemd()?;
+        let svc_mgr = ServiceManager::system_manager()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
 

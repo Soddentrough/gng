@@ -292,3 +292,19 @@ pub fn system_bus() -> Option<&'static zbus::Connection> {
         })
         .as_ref()
 }
+
+pub fn user_bus() -> Option<&'static zbus::Connection> {
+    static USER_BUS: OnceLock<Option<zbus::Connection>> = OnceLock::new();
+
+    USER_BUS
+        .get_or_init(|| {
+            match async_runtime().block_on(async { zbus::Connection::session().await }) {
+                Ok(c) => Some(c),
+                Err(e) => {
+                    log::error!("Failed to connect to session bus: {}", e);
+                    None
+                }
+            }
+        })
+        .as_ref()
+}
