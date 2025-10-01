@@ -211,6 +211,8 @@ impl OpenRC {
                         pid: if pid == 0 { None } else { Some(pid) },
                         user: Some("root".to_owned()),
                         group: Some("root".to_owned()),
+                        is_user_service: false,
+                        file_path: None,
                     },
                 );
 
@@ -302,6 +304,8 @@ impl OpenRC {
                             pid: if pid == 0 { None } else { Some(pid) },
                             user: Some("root".to_owned()),
                             group: Some("root".to_owned()),
+                            is_user_service: false,
+                            file_path: None,
                         },
                     );
                 }

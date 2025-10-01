@@ -18,22 +18,27 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use futures_lite::StreamExt;
 use thiserror::Error;
+use zbus::proxy::PropertyStream;
 use zbus::zvariant::OwnedObjectPath;
-use zbus::Proxy;
+use zbus::{zvariant, Connection, Proxy};
 
 use magpie_platform::services::Service;
 
+use crate::services::systemd::systemd_manager::UnitFilesChangedStream;
+use crate::util::user_bus;
 use crate::{async_runtime, sync, system_bus};
 
-pub use manager::ServiceManager;
 use service::{ActiveState, LoadState};
 use systemd_manager::SystemDManagerProxy;
+
+pub use manager::ServiceManager;
 
 mod manager;
 mod service;
@@ -65,33 +70,158 @@ pub enum SystemDError {
     JournalIterateError(String),
 }
 
-fn list_unit_files() -> HashSet<String> {
-    fn add_from_dir(path: &str, result: &mut HashSet<String>) {
-        if let Ok(dir) = std::fs::read_dir(path) {
-            for entry in dir.filter_map(|e| e.ok()) {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                if name.ends_with(".service")
-                    || name.ends_with(".mount")
-                    || name.ends_with(".socket")
-                {
-                    result.insert(name.replace("@", ""));
-                }
-            }
-        }
+async fn stream_has_contents(stream: &mut UnitFilesChangedStream) -> Option<bool> {
+    use futures::stream::Stream;
+    use std::task::{Context, Poll};
+
+    // Create a dummy context for polling
+    let mut stream = std::pin::pin!(stream);
+
+    // Poll the stream for a next value without blocking
+    match stream
+        .as_mut()
+        .poll_next(&mut Context::from_waker(&futures::task::noop_waker()))
+    {
+        Poll::Ready(Some(_)) => Some(true),
+        Poll::Ready(None) => None,    // Stream ended without values
+        Poll::Pending => Some(false), // No immediate value available
+    }
+}
+
+async fn stream_peeker<T>(stream: &mut PropertyStream<'_, T>) -> Option<T>
+where
+    T: TryFrom<zvariant::OwnedValue>,
+    T::Error: Into<zbus::Error>,
+    T: Unpin,
+{
+    use futures::stream::Stream;
+    use std::task::{Context, Poll};
+
+    // Create a dummy context for polling
+    let mut stream = std::pin::pin!(stream);
+
+    // Poll the stream for a next value without blocking
+    match stream
+        .as_mut()
+        .poll_next(&mut Context::from_waker(&futures::task::noop_waker()))
+    {
+        Poll::Ready(Some(sig)) => sig.get().await.ok(),
+        Poll::Ready(None) => None, // Stream ended without values
+        Poll::Pending => None,     // No immediate value available
+    }
+}
+
+struct ServiceCache {
+    pub service: Service,
+
+    pub main_pid_receiver: PropertyStream<'static, u32>,
+    pub user_receiver: PropertyStream<'static, String>,
+    pub group_receiver: PropertyStream<'static, String>,
+
+    pub active_state_receiver: PropertyStream<'static, String>,
+    pub unit_file_state_receiver: PropertyStream<'static, String>,
+}
+
+impl ServiceCache {
+    async fn new(service: Service, unit_path: OwnedObjectPath, bus: &Connection) -> Option<Self> {
+        let Ok(unit_proxy) = Proxy::new(
+            bus,
+            "org.freedesktop.systemd1",
+            unit_path.clone(),
+            "org.freedesktop.systemd1.Unit",
+        )
+        .await
+        else {
+            return None;
+        };
+
+        let Ok(service_proxy) = Proxy::new(
+            bus,
+            "org.freedesktop.systemd1",
+            unit_path.clone(),
+            "org.freedesktop.systemd1.Service",
+        )
+        .await
+        else {
+            return None;
+        };
+
+        Some(Self {
+            service,
+
+            main_pid_receiver: service_proxy
+                .receive_property_changed::<u32>("MainPID")
+                .await,
+            user_receiver: service_proxy
+                .receive_property_changed::<String>("User")
+                .await,
+            group_receiver: service_proxy
+                .receive_property_changed::<String>("Group")
+                .await,
+
+            active_state_receiver: unit_proxy
+                .receive_property_changed::<String>("ActiveState")
+                .await,
+            unit_file_state_receiver: unit_proxy
+                .receive_property_changed::<String>("UnitFileState")
+                .await,
+        })
     }
 
-    let mut result = HashSet::new();
-    add_from_dir("/lib/systemd/system", &mut result);
-    add_from_dir("/usr/lib/systemd/system", &mut result);
-    add_from_dir("/etc/systemd/system", &mut result);
+    #[inline]
+    async fn update_service_properties(&mut self) -> Result<(), SystemDError> {
+        if let Some(enabled) = stream_peeker(&mut self.unit_file_state_receiver).await {
+            self.set_enabled(enabled);
+        }
 
-    result
+        // Get the active state to update running and failed flags
+        if let Some(active_state) = stream_peeker(&mut self.active_state_receiver).await {
+            self.set_active(active_state);
+        }
+
+        if let Some(pid) = stream_peeker(&mut self.main_pid_receiver).await {
+            self.set_pid(pid);
+        }
+
+        if let Some(user) = stream_peeker(&mut self.user_receiver).await {
+            self.set_user(user);
+        }
+
+        if let Some(group) = stream_peeker(&mut self.group_receiver).await {
+            self.set_group(group);
+        }
+
+        Ok(())
+    }
+
+    fn set_enabled(&mut self, enabled: String) {
+        self.service.enabled = enabled.to_ascii_lowercase() == "enabled"
+    }
+
+    fn set_active(&mut self, active_state: String) {
+        let active_state: ActiveState = active_state.as_str().into();
+
+        self.service.running = active_state == ActiveState::Active;
+        self.service.failed = active_state == ActiveState::Failed;
+    }
+
+    fn set_group(&mut self, group: String) {
+        self.service.group = if group.is_empty() { None } else { Some(group) }
+    }
+
+    fn set_user(&mut self, user: String) {
+        self.service.user = if user.is_empty() { None } else { Some(user) }
+    }
+
+    fn set_pid(&mut self, pid: u32) {
+        self.service.pid = if pid == 0 { None } else { Some(pid) }
+    }
 }
 
 pub struct SystemD {
     systemd1: SystemDManagerProxy<'static>,
-    service_cache: HashMap<String, (Service, (Proxy<'static>, Proxy<'static>))>,
+    bus: &'static Connection,
+    service_cache: HashMap<String, ServiceCache>,
 
     subscribe_ok: bool,
     full_refresh_required: Arc<AtomicBool>,
@@ -109,17 +239,28 @@ pub struct SystemD {
         String,
         OwnedObjectPath,
     )>,
+
+    is_system_bus: bool,
+
+    unit_files_changed: Option<UnitFilesChangedStream>,
 }
 
 impl SystemD {
-    pub fn new() -> Result<Self, SystemDError> {
-        let bus = match system_bus() {
-            Some(bus) => bus,
-            None => {
-                return Err(SystemDError::DBusConnectionError);
-            }
-        };
+    pub fn system_systemd() -> Result<Self, SystemDError> {
+        match system_bus() {
+            Some(bus) => Self::new(bus, true),
+            None => Err(SystemDError::DBusConnectionError),
+        }
+    }
 
+    pub fn user_systemd() -> Result<Self, SystemDError> {
+        match user_bus() {
+            Some(bus) => Self::new(bus, false),
+            None => Err(SystemDError::DBusConnectionError),
+        }
+    }
+
+    fn new(bus: &'static Connection, is_system_bus: bool) -> Result<Self, SystemDError> {
         let rt = async_runtime();
         let systemd1 = sync!(rt, SystemDManagerProxy::new(&bus))?;
 
@@ -165,8 +306,17 @@ impl SystemD {
             true
         };
 
+        let listener = match sync!(rt, systemd1.receive_unit_files_changed()) {
+            Ok(sig) => Some(sig),
+            Err(e) => {
+                log::error!("Failed to receive unit files changed: {e}");
+                None
+            }
+        };
+
         Ok(Self {
             systemd1,
+            bus,
             service_cache: HashMap::new(),
 
             subscribe_ok,
@@ -174,21 +324,58 @@ impl SystemD {
 
             to_remove: Vec::new(),
             new_services: Vec::new(),
+
+            is_system_bus,
+
+            unit_files_changed: listener,
         })
+    }
+
+    async fn list_unit_files(&self) -> HashMap<String, String> {
+        match self.systemd1.list_unit_files().await {
+            Ok(unit_files) => {
+                let mut result = HashMap::new();
+
+                for (file, _) in unit_files {
+                    let Some(file_name) = Path::file_name(Path::new(&file)) else {
+                        continue;
+                    };
+
+                    result.insert(
+                        file_name.to_string_lossy().to_string().replace("@", ""),
+                        file,
+                    );
+                }
+
+                result
+            }
+            Err(e) => {
+                log::error!("Failed to list unit files: {e}");
+                Default::default()
+            }
+        }
     }
 
     pub fn list_services(&mut self) -> Result<Vec<Service>, SystemDError> {
         let rt = async_runtime();
 
+        let files_changed = if let Some(ref mut beans) = self.unit_files_changed {
+            sync!(rt, stream_has_contents(beans))
+        } else {
+            Some(false)
+        }
+        .unwrap_or(false);
+
         if self
             .full_refresh_required
             .fetch_and(!self.subscribe_ok, Ordering::Acquire)
+            || files_changed
         {
-            let mut unit_files = list_unit_files();
+            let unit_files = sync!(rt, self.list_unit_files());
 
             let mut services = Vec::new();
             if !unit_files.is_empty() {
-                let unit_files = unit_files.drain().collect::<Vec<_>>();
+                let unit_files = unit_files.keys().map(|it| it.clone()).collect::<Vec<_>>();
                 services =
                     sync!(rt, self.systemd1.list_units_by_names(&unit_files)).unwrap_or_else(|e| {
                         log::warn!("Failed to list unit files: {e}");
@@ -249,6 +436,8 @@ impl SystemD {
 
                         let active_state: ActiveState = active_state.as_str().into();
 
+                        let file_path = unit_files.get(&name);
+
                         Some((
                             unit_obj_path,
                             Service {
@@ -264,88 +453,44 @@ impl SystemD {
                                 pid: None,
                                 user: None,
                                 group: None,
+
+                                is_user_service: !self.is_system_bus,
+                                file_path: file_path.cloned(),
                             },
                         ))
                     },
                 )
                 .collect::<Vec<_>>();
 
-            let bus = match system_bus() {
-                Some(bus) => bus,
-                None => {
-                    return Err(SystemDError::DBusConnectionError);
-                }
-            };
-
             for (unit_path, service) in new_services.drain(..) {
-                let Ok(unit_proxy) = sync!(
-                    rt,
-                    Proxy::new(
-                        bus,
-                        "org.freedesktop.systemd1",
-                        unit_path.clone(),
-                        "org.freedesktop.systemd1.Unit",
-                    )
-                ) else {
+                // we only want these three
+                if !(service.id.ends_with(".service")
+                    || service.id.ends_with(".socket")
+                    || service.id.ends_with(".mount"))
+                {
+                    continue;
+                }
+
+                let key = service.id.clone();
+
+                let Some(newval) = sync!(rt, ServiceCache::new(service, unit_path, self.bus))
+                else {
                     continue;
                 };
 
-                let Ok(service_proxy) = sync!(
-                    rt,
-                    Proxy::new(
-                        bus,
-                        "org.freedesktop.systemd1",
-                        unit_path,
-                        "org.freedesktop.systemd1.Service",
-                    )
-                ) else {
-                    continue;
-                };
-
-                self.service_cache
-                    .insert(service.id.clone(), (service, (unit_proxy, service_proxy)));
+                self.service_cache.insert(key, newval);
             }
         }
 
-        for (service, (unit_proxy, service_proxy)) in self.service_cache.values_mut() {
-            let _ = sync!(
-                rt,
-                Self::update_service_properties(service, unit_proxy.clone(), service_proxy.clone())
-            );
+        for service_cache in self.service_cache.values_mut() {
+            let _ = sync!(rt, service_cache.update_service_properties());
         }
 
         Ok(self
             .service_cache
             .values()
-            .map(|(s, _)| s.clone())
+            .map(|s| s.service.clone())
             .collect())
-    }
-
-    #[inline]
-    async fn update_service_properties(
-        service: &mut Service,
-        unit_proxy: Proxy<'static>,
-        service_proxy: Proxy<'static>,
-    ) -> Result<(), SystemDError> {
-        let enabled = unit_proxy.get_property::<String>("UnitFileState").await?;
-        service.enabled = enabled.to_ascii_lowercase() == "enabled";
-
-        // Get the active state to update running and failed flags
-        let active_state = unit_proxy.get_property::<String>("ActiveState").await?;
-        let active_state: ActiveState = active_state.as_str().into();
-
-        service.running = active_state == ActiveState::Active;
-        service.failed = active_state == ActiveState::Failed;
-
-        let pid = service_proxy.get_property::<u32>("MainPID").await?;
-        let user = service_proxy.get_property::<String>("User").await?;
-        let group = service_proxy.get_property::<String>("Group").await?;
-
-        service.pid = if pid == 0 { None } else { Some(pid) };
-        service.user = if user.is_empty() { None } else { Some(user) };
-        service.group = if group.is_empty() { None } else { Some(group) };
-
-        Ok(())
     }
 }
 
@@ -356,7 +501,7 @@ mod tests {
 
     #[test]
     fn test_list_services() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::new()?;
+        let mut systemd = SystemD::system_systemd()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
         dbg!(services);
