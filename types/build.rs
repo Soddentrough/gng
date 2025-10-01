@@ -10,6 +10,7 @@ fn main() {
         .compile_fds(
             protox::compile(
                 &[
+                    "src/about.proto",
                     "src/apps.proto",
                     "src/common.proto",
                     "src/cpu.proto",

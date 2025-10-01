@@ -20,6 +20,7 @@
 
 use std::num::NonZeroU32;
 
+use crate::about::AboutRequest;
 use crate::apps::AppsRequest;
 use crate::cpu::CpuRequest;
 use crate::disks;
@@ -40,6 +41,12 @@ use crate::services::{
 };
 
 include!(concat!(env!("OUT_DIR"), "/magpie.ipc.rs"));
+
+pub fn req_get_about() -> Request {
+    Request {
+        body: Some(Body::GetAbout(AboutRequest {})),
+    }
+}
 
 pub fn req_get_apps() -> Request {
     Request {

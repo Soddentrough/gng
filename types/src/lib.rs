@@ -21,6 +21,7 @@
 pub use prost;
 pub use strum::IntoEnumIterator;
 
+pub mod about;
 pub mod apps;
 pub mod common;
 pub mod cpu;
