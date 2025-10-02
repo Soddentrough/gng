@@ -68,6 +68,13 @@ impl<'a> From<&'a str> for ActiveState {
     }
 }
 
+pub async fn exists(proxy: &Proxy<'static>, name: String) -> zbus::Result<Option<OwnedObjectPath>> {
+    let reply = proxy
+        .call_with_flags("GetUnit", MethodFlags::AllowInteractiveAuth.into(), &(name))
+        .await?;
+    Ok(reply)
+}
+
 pub async fn start(
     proxy: &Proxy<'static>,
     name: String,
