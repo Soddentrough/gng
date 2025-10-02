@@ -24,7 +24,7 @@ use std::str::from_utf8_unchecked;
 use std::sync::OnceLock;
 
 use libloading::{Library, Symbol};
-use zbus::Connection;
+use zbus::{Connection, Proxy};
 
 use super::{service, SystemDError, SystemDManagerProxy};
 use crate::{async_runtime, sync, system_bus, user_bus};
@@ -315,10 +315,28 @@ impl ServiceManager {
         Ok(messages.join("\n"))
     }
 
+    async fn check_service_exists(
+        systemd1: &Proxy<'static>,
+        service: String,
+    ) -> Option<Result<(), SystemDError>> {
+        match service::exists(systemd1, service).await {
+            Ok(Some(_)) => None,
+            Ok(None) => Some(Err(SystemDError::JournalAddMatchError(
+                "Unexpectedly got empty path".to_string(),
+            ))),
+            Err(e) => Some(Err(SystemDError::DBusError(e))),
+        }
+    }
+
     pub fn start_service(&self, service: &str) -> Result<(), SystemDError> {
         let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
         let service = service.to_string();
+
+        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
+            return value;
+        }
+
         rt.spawn(async move {
             match service::start(&systemd1, service, "fail").await {
                 Ok(_) => {}
@@ -336,6 +354,11 @@ impl ServiceManager {
         let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
         let service = service.to_string();
+
+        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
+            return value;
+        }
+
         rt.spawn(async move {
             match service::stop(&systemd1, service, "replace").await {
                 Ok(_) => {}
@@ -353,6 +376,11 @@ impl ServiceManager {
         let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
         let service = service.to_string();
+
+        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
+            return value;
+        }
+
         rt.spawn(async move {
             match service::restart(&systemd1, service, "fail").await {
                 Ok(_) => {}
@@ -370,6 +398,11 @@ impl ServiceManager {
         let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
         let service = service.to_string();
+
+        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
+            return value;
+        }
+
         rt.spawn(async move {
             match service::enable(&systemd1, service).await {
                 Ok(_) => {}
@@ -395,6 +428,17 @@ impl ServiceManager {
         let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
         let service = service.to_string();
+
+        match sync!(rt, service::exists(&systemd1, service.clone())) {
+            Ok(Some(path)) => println!("{:?}", path),
+            Ok(None) => {
+                return Err(SystemDError::JournalAddMatchError("Wat?".to_string()));
+            }
+            Err(e) => {
+                return Err(SystemDError::DBusError(e));
+            }
+        }
+
         rt.spawn(async move {
             match service::disable(&systemd1, service).await {
                 Ok(_) => {}
