@@ -359,8 +359,8 @@ impl SystemD {
     pub fn list_services(&mut self) -> Result<Vec<Service>, SystemDError> {
         let rt = async_runtime();
 
-        let files_changed = if let Some(ref mut beans) = self.unit_files_changed {
-            sync!(rt, stream_has_contents(beans))
+        let files_changed = if let Some(ref mut file_change_stream) = self.unit_files_changed {
+            sync!(rt, stream_has_contents(file_change_stream))
         } else {
             Some(false)
         }
