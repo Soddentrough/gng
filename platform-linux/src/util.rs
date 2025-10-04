@@ -281,6 +281,14 @@ pub fn xdg_data_dirs() -> &'static Vec<String> {
     static XDG_DATA_DIRS: OnceLock<Vec<String>> = OnceLock::new();
 
     XDG_DATA_DIRS.get_or_init(|| {
+        let mut out = vec![];
+        match std::env::var("XDG_DATA_DIRS") {
+            Ok(dir) => out.append(&mut dir.split(':').map(String::from).collect()),
+            Err(e) => {
+                log::error!("Failed to get XDG_DATA_DIRS: {e}. Falling back to `/usr/share`");
+                out.push("/usr/share".into())
+            }
+        };
         let xdg_data_home = match std::env::var("XDG_DATA_HOME") {
             Ok(dir) => dir.to_string(),
             Err(e) => {
@@ -290,14 +298,7 @@ pub fn xdg_data_dirs() -> &'static Vec<String> {
                 format!("{}/.local/share", home_dir())
             }
         };
-        let mut out = vec![xdg_data_home];
-        match std::env::var("XDG_DATA_DIRS") {
-            Ok(dir) => out.append(&mut dir.split(':').map(String::from).collect()),
-            Err(e) => {
-                log::error!("Failed to get XDG_DATA_DIRS: {e}. Falling back to `/usr/share`");
-                out.push("/usr/share".into())
-            }
-        };
+        out.push(xdg_data_home);
         out
     })
 }

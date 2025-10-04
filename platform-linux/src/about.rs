@@ -158,6 +158,8 @@ fn extract_logo_bytes(logo_name: &str) -> Option<Vec<u8>> {
                 return None;
             };
 
+            log::info!("Searching: {pattern}");
+
             for entry in globbed.filter_map(Result::ok) {
                 if !entry.is_file() {
                     continue;
