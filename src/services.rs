@@ -49,7 +49,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
             let id = std::mem::take(&mut req.service_id);
             let pid = req.pid.and_then(|pid| NonZeroU32::new(pid));
 
-            let logs = cache.service_logs(&id, pid);
+            let logs = cache.service_logs(id, pid);
             Response {
                 body: Some(ResponseBody::Services(ServicesResponse {
                     response: Some(ServiceResponseKind::Logs(logs.unwrap_or_default())),
@@ -59,7 +59,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
         Some(ServicesRequestKind::ServiceStart(mut id)) => {
             let id = std::mem::take(&mut id.service_id);
 
-            data_cache().service_start(&id);
+            data_cache().service_start(id);
             Response {
                 body: Some(ResponseBody::Services(ServicesResponse {
                     response: Some(ServiceResponseKind::Empty(Default::default())),
@@ -69,7 +69,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
         Some(ServicesRequestKind::ServiceStop(mut id)) => {
             let id = std::mem::take(&mut id.service_id);
 
-            data_cache().service_stop(&id);
+            data_cache().service_stop(id);
             Response {
                 body: Some(ResponseBody::Services(ServicesResponse {
                     response: Some(ServiceResponseKind::Empty(Default::default())),
@@ -79,7 +79,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
         Some(ServicesRequestKind::ServiceRestart(mut id)) => {
             let id = std::mem::take(&mut id.service_id);
 
-            data_cache().service_restart(&id);
+            data_cache().service_restart(id);
             Response {
                 body: Some(ResponseBody::Services(ServicesResponse {
                     response: Some(ServiceResponseKind::Empty(Default::default())),
@@ -89,7 +89,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
         Some(ServicesRequestKind::ServiceEnable(mut id)) => {
             let id = std::mem::take(&mut id.service_id);
 
-            data_cache().service_enable(&id);
+            data_cache().service_enable(id);
             Response {
                 body: Some(ResponseBody::Services(ServicesResponse {
                     response: Some(ServiceResponseKind::Empty(Default::default())),
@@ -99,7 +99,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
         Some(ServicesRequestKind::ServiceDisable(mut id)) => {
             let id = std::mem::take(&mut id.service_id);
 
-            data_cache().service_disable(&id);
+            data_cache().service_disable(id);
             Response {
                 body: Some(ResponseBody::Services(ServicesResponse {
                     response: Some(ServiceResponseKind::Empty(Default::default())),

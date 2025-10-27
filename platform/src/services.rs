@@ -18,10 +18,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-use parking_lot::Mutex;
-use rayon::ThreadPool;
 use std::num::NonZero;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use parking_lot::Mutex;
+use rayon::ThreadPool;
 
 pub type Service = types::services::Service;
 
@@ -43,16 +44,18 @@ pub trait ServiceCache {
 }
 
 pub trait ServiceManager {
+    type ServiceCache: ServiceCache;
+
     fn new() -> Self
     where
         Self: Sized;
 
-    fn logs(&self, id: &str, pid: Option<NonZero<u32>>) -> Option<String>;
-    fn start(&self, id: &str);
-    fn stop(&self, id: &str);
-    fn restart(&self, id: &str);
-    fn enable(&self, id: &str);
-    fn disable(&self, id: &str);
+    fn logs(&self, sc: &Self::ServiceCache, id: u64, pid: Option<NonZero<u32>>) -> Option<String>;
+    fn start(&self, sc: &Self::ServiceCache, id: u64);
+    fn stop(&self, sc: &Self::ServiceCache, id: u64);
+    fn restart(&self, sc: &Self::ServiceCache, id: u64);
+    fn enable(&self, sc: &Self::ServiceCache, id: u64);
+    fn disable(&self, sc: &Self::ServiceCache, id: u64);
 }
 
 pub struct ServicesHandler<SC, SM>

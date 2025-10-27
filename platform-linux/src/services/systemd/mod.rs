@@ -19,10 +19,12 @@
  */
 
 use std::collections::HashMap;
+use std::hash::Hasher;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use ahash::AHasher;
 use futures_lite::StreamExt;
 use thiserror::Error;
 use zbus::proxy::PropertyStream;
@@ -221,46 +223,34 @@ impl ServiceCache {
 pub struct SystemD {
     systemd1: SystemDManagerProxy<'static>,
     bus: &'static Connection,
-    service_cache: HashMap<String, ServiceCache>,
+    service_cache: HashMap<u64, ServiceCache>,
 
     subscribe_ok: bool,
     full_refresh_required: Arc<AtomicBool>,
 
-    to_remove: Vec<String>,
-    new_services: Vec<(
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        OwnedObjectPath,
-        u32,
-        String,
-        OwnedObjectPath,
-    )>,
-
-    is_system_bus: bool,
+    to_remove: Vec<u64>,
 
     unit_files_changed: Option<UnitFilesChangedStream>,
+
+    bus_id: &'static str,
 }
 
 impl SystemD {
-    pub fn system_systemd() -> Result<Self, SystemDError> {
+    pub fn systemd_system() -> Result<Self, SystemDError> {
         match system_bus() {
-            Some(bus) => Self::new(bus, true),
+            Some(bus) => Self::new(bus, "system-bus"),
             None => Err(SystemDError::DBusConnectionError),
         }
     }
 
-    pub fn user_systemd() -> Result<Self, SystemDError> {
+    pub fn systemd_user() -> Result<Self, SystemDError> {
         match user_bus() {
-            Some(bus) => Self::new(bus, false),
+            Some(bus) => Self::new(bus, "user-bus"),
             None => Err(SystemDError::DBusConnectionError),
         }
     }
 
-    fn new(bus: &'static Connection, is_system_bus: bool) -> Result<Self, SystemDError> {
+    fn new(bus: &'static Connection, bus_id: &'static str) -> Result<Self, SystemDError> {
         let rt = async_runtime();
         let systemd1 = sync!(rt, SystemDManagerProxy::new(&bus))?;
 
@@ -277,7 +267,7 @@ impl SystemD {
                     let mut unit_files_changed = match systemd1.receive_unit_files_changed().await {
                         Ok(unit_files_changed) => unit_files_changed,
                         Err(e) => {
-                            log::error!("Failed to receive unit files changed: {e}");
+                            log::error!("Failed to receive UnitFilesChanged signal: {e}");
                             return;
                         }
                     };
@@ -285,7 +275,7 @@ impl SystemD {
                     let mut reloading = match systemd1.receive_reloading().await {
                         Ok(reloading) => reloading,
                         Err(e) => {
-                            log::error!("Failed to receive reloading: {e}");
+                            log::error!("Failed to receive Reloading signal: {e}");
                             return;
                         }
                     };
@@ -323,11 +313,10 @@ impl SystemD {
             full_refresh_required,
 
             to_remove: Vec::new(),
-            new_services: Vec::new(),
-
-            is_system_bus,
 
             unit_files_changed: listener,
+
+            bus_id,
         })
     }
 
@@ -373,14 +362,60 @@ impl SystemD {
         {
             let unit_files = sync!(rt, self.list_unit_files());
 
-            let mut services = Vec::new();
+            let preprocess_service = |(
+                name,
+                description,
+                load_state,
+                active_state,
+                _sub_state,
+                _following,
+                unit_obj_path,
+                _job_id,
+                _job_type,
+                _job_obj_path,
+            ): (
+                String,
+                String,
+                String,
+                String,
+                String,
+                String,
+                OwnedObjectPath,
+                u32,
+                String,
+                OwnedObjectPath,
+            )| {
+                let service_id = {
+                    let mut hasher = AHasher::default();
+                    hasher.write(self.bus_id.as_bytes());
+                    hasher.write((*unit_obj_path).as_bytes());
+                    hasher.finish()
+                };
+                let unit_file_path = unit_files.get(&name);
+                (
+                    service_id,
+                    (
+                        name,
+                        description,
+                        load_state,
+                        active_state,
+                        unit_obj_path,
+                        unit_file_path,
+                    ),
+                )
+            };
+
+            let mut services = HashMap::new();
             if !unit_files.is_empty() {
-                let unit_files = unit_files.keys().map(|it| it.clone()).collect::<Vec<_>>();
-                services =
-                    sync!(rt, self.systemd1.list_units_by_names(&unit_files)).unwrap_or_else(|e| {
+                let unit_names = unit_files.keys().map(|it| it.clone()).collect::<Vec<_>>();
+                services = sync!(rt, self.systemd1.list_units_by_names(&unit_names))
+                    .unwrap_or_else(|e| {
                         log::warn!("Failed to list unit files: {e}");
                         Vec::new()
                     })
+                    .drain(..)
+                    .map(preprocess_service)
+                    .collect()
             }
 
             if services.is_empty() {
@@ -391,94 +426,69 @@ impl SystemD {
                             || s.0.ends_with(".mount")
                             || s.0.ends_with(".socket")
                     })
+                    .map(preprocess_service)
                     .collect()
             }
 
-            for service in self.service_cache.keys() {
-                if !services.iter().any(|(name, ..)| name == service) {
-                    self.to_remove.push(service.clone());
+            for cached_id in self.service_cache.keys() {
+                if services.get(cached_id).is_none() {
+                    self.to_remove.push(*cached_id);
                 }
             }
 
-            for name in self.to_remove.drain(..) {
-                self.service_cache.remove(&name);
+            for id in self.to_remove.drain(..) {
+                self.service_cache.remove(&id);
             }
 
-            for service in services.drain(..) {
-                let name = &service.0;
-                if self.service_cache.contains_key(name) {
+            for (
+                id,
+                (name, description, load_state, active_state, unit_obj_path, unit_file_path),
+            ) in services.drain()
+            {
+                if self.service_cache.contains_key(&id) {
                     continue;
                 }
 
-                self.new_services.push(service);
-            }
-
-            let mut new_services = self
-                .new_services
-                .drain(..)
-                .filter_map(
-                    |(
-                        name,
-                        description,
-                        load_state,
-                        active_state,
-                        _sub_state,
-                        _following,
-                        unit_obj_path,
-                        _job_id,
-                        _job_type,
-                        _job_obj_path,
-                    )| {
-                        let load_state: LoadState = load_state.as_str().into();
-                        if load_state == LoadState::NotFound {
-                            return None;
-                        }
-
-                        let active_state: ActiveState = active_state.as_str().into();
-
-                        let file_path = unit_files.get(&name);
-
-                        Some((
-                            unit_obj_path,
-                            Service {
-                                id: name,
-                                description: if description.is_empty() {
-                                    None
-                                } else {
-                                    Some(description)
-                                },
-                                enabled: false,
-                                running: active_state == ActiveState::Active,
-                                failed: active_state == ActiveState::Failed,
-                                pid: None,
-                                user: None,
-                                group: None,
-
-                                is_user_service: !self.is_system_bus,
-                                file_path: file_path.cloned(),
-                            },
-                        ))
-                    },
-                )
-                .collect::<Vec<_>>();
-
-            for (unit_path, service) in new_services.drain(..) {
-                // we only want these three
-                if !(service.id.ends_with(".service")
-                    || service.id.ends_with(".socket")
-                    || service.id.ends_with(".mount"))
+                if !(name.ends_with(".service")
+                    || name.ends_with(".socket")
+                    || name.ends_with(".mount"))
                 {
                     continue;
                 }
 
-                let key = service.id.clone();
+                let load_state: LoadState = load_state.as_str().into();
+                if load_state == LoadState::NotFound {
+                    continue;
+                }
 
-                let Some(newval) = sync!(rt, ServiceCache::new(service, unit_path, self.bus))
+                let active_state: ActiveState = active_state.as_str().into();
+
+                let new_service = Service {
+                    id,
+                    name,
+                    description: if description.is_empty() {
+                        None
+                    } else {
+                        Some(description)
+                    },
+                    enabled: false,
+                    running: active_state == ActiveState::Active,
+                    failed: active_state == ActiveState::Failed,
+                    pid: None,
+                    user: None,
+                    group: None,
+
+                    is_user_service: self.bus_id == "user-bus",
+
+                    file_path: unit_file_path.cloned(),
+                };
+
+                let Some(newval) =
+                    sync!(rt, ServiceCache::new(new_service, unit_obj_path, self.bus))
                 else {
                     continue;
                 };
-
-                self.service_cache.insert(key, newval);
+                self.service_cache.insert(id, newval);
             }
         }
 
@@ -501,7 +511,7 @@ mod tests {
 
     #[test]
     fn test_list_services() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::system_systemd()?;
+        let mut systemd = SystemD::systemd_system()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
         dbg!(services);

@@ -204,7 +204,7 @@ pub fn req_get_services() -> Request {
     }
 }
 
-pub fn req_get_logs(service_id: String, pid: Option<NonZeroU32>) -> Request {
+pub fn req_get_logs(service_id: u64, pid: Option<NonZeroU32>) -> Request {
     Request {
         body: Some(Body::GetServices(ServicesRequest {
             request: Some(services_request::Request::ServiceLogs(RequestServiceLogs {
@@ -215,7 +215,7 @@ pub fn req_get_logs(service_id: String, pid: Option<NonZeroU32>) -> Request {
     }
 }
 
-pub fn req_start_service(service_id: String) -> Request {
+pub fn req_start_service(service_id: u64) -> Request {
     Request {
         body: Some(Body::GetServices(ServicesRequest {
             request: Some(services_request::Request::ServiceStart(
@@ -225,7 +225,7 @@ pub fn req_start_service(service_id: String) -> Request {
     }
 }
 
-pub fn req_stop_service(service_id: String) -> Request {
+pub fn req_stop_service(service_id: u64) -> Request {
     Request {
         body: Some(Body::GetServices(ServicesRequest {
             request: Some(services_request::Request::ServiceStop(RequestServiceStop {
@@ -235,7 +235,7 @@ pub fn req_stop_service(service_id: String) -> Request {
     }
 }
 
-pub fn req_restart_service(service_id: String) -> Request {
+pub fn req_restart_service(service_id: u64) -> Request {
     Request {
         body: Some(Body::GetServices(ServicesRequest {
             request: Some(services_request::Request::ServiceRestart(
@@ -245,7 +245,7 @@ pub fn req_restart_service(service_id: String) -> Request {
     }
 }
 
-pub fn req_enable_service(service_id: String) -> Request {
+pub fn req_enable_service(service_id: u64) -> Request {
     Request {
         body: Some(Body::GetServices(ServicesRequest {
             request: Some(services_request::Request::ServiceEnable(
@@ -255,7 +255,7 @@ pub fn req_enable_service(service_id: String) -> Request {
     }
 }
 
-pub fn req_disable_service(service_id: String) -> Request {
+pub fn req_disable_service(service_id: u64) -> Request {
     Request {
         body: Some(Body::GetServices(ServicesRequest {
             request: Some(services_request::Request::ServiceDisable(

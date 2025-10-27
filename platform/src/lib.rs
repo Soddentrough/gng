@@ -63,7 +63,7 @@ pub trait DataCacheTypes {
     type ProcessCache: ProcessCache + Send;
     type ProcessManager: ProcessManager + Send + Sync;
     type ServiceCache: ServiceCache + Send;
-    type ServicesManager: ServiceManager + Send + Sync;
+    type ServicesManager: ServiceManager<ServiceCache = Self::ServiceCache> + Send + Sync;
 }
 
 pub struct DataCache<CT>
@@ -307,27 +307,33 @@ where
         self.services.local_cache.lock().clone()
     }
 
-    pub fn service_logs(&self, id: &str, pid: Option<NonZeroU32>) -> Option<String> {
-        self.services.service_manager.logs(id, pid)
+    pub fn service_logs(&self, id: u64, pid: Option<NonZeroU32>) -> Option<String> {
+        let sc = self.services.services.lock();
+        self.services.service_manager.logs(&*sc, id, pid)
     }
 
-    pub fn service_start(&self, id: &str) {
-        self.services.service_manager.start(id)
+    pub fn service_start(&self, id: u64) {
+        let sc = self.services.services.lock();
+        self.services.service_manager.start(&*sc, id)
     }
 
-    pub fn service_stop(&self, id: &str) {
-        self.services.service_manager.stop(id)
+    pub fn service_stop(&self, id: u64) {
+        let sc = self.services.services.lock();
+        self.services.service_manager.stop(&*sc, id)
     }
 
-    pub fn service_restart(&self, id: &str) {
-        self.services.service_manager.restart(id)
+    pub fn service_restart(&self, id: u64) {
+        let sc = self.services.services.lock();
+        self.services.service_manager.restart(&*sc, id)
     }
 
-    pub fn service_enable(&self, id: &str) {
-        self.services.service_manager.enable(id)
+    pub fn service_enable(&self, id: u64) {
+        let sc = self.services.services.lock();
+        self.services.service_manager.enable(&*sc, id)
     }
 
-    pub fn service_disable(&self, id: &str) {
-        self.services.service_manager.disable(id)
+    pub fn service_disable(&self, id: u64) {
+        let sc = self.services.services.lock();
+        self.services.service_manager.disable(&*sc, id)
     }
 }
