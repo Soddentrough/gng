@@ -68,16 +68,9 @@ impl<'a> From<&'a str> for ActiveState {
     }
 }
 
-pub async fn exists(proxy: &Proxy<'static>, name: String) -> zbus::Result<Option<OwnedObjectPath>> {
-    let reply = proxy
-        .call_with_flags("GetUnit", MethodFlags::AllowInteractiveAuth.into(), &(name))
-        .await?;
-    Ok(reply)
-}
-
 pub async fn start(
     proxy: &Proxy<'static>,
-    name: String,
+    name: &str,
     mode: &str,
 ) -> zbus::Result<Option<OwnedObjectPath>> {
     let reply = proxy
@@ -92,7 +85,7 @@ pub async fn start(
 
 pub async fn stop(
     proxy: &Proxy<'static>,
-    name: String,
+    name: &str,
     mode: &str,
 ) -> zbus::Result<Option<OwnedObjectPath>> {
     let reply = proxy
@@ -107,7 +100,7 @@ pub async fn stop(
 
 pub async fn restart(
     proxy: &Proxy<'static>,
-    name: String,
+    name: &str,
     mode: &str,
 ) -> zbus::Result<Option<OwnedObjectPath>> {
     let reply = proxy
@@ -122,10 +115,10 @@ pub async fn restart(
 
 pub async fn enable(
     proxy: &Proxy<'static>,
-    name: String,
+    name: &str,
 ) -> zbus::Result<Option<(bool, Vec<(String, String, String)>)>> {
     let mut files = Array::new(&Signature::Str);
-    files.append(name.into())?;
+    files.append(name.to_owned().into())?;
 
     let reply = proxy
         .call_with_flags(
@@ -139,27 +132,16 @@ pub async fn enable(
 
 pub async fn disable(
     proxy: &Proxy<'static>,
-    name: String,
+    name: &str,
 ) -> zbus::Result<Option<Vec<(String, String, String)>>> {
     let mut files = Array::new(&Signature::Str);
-    files.append(name.into())?;
+    files.append(name.to_owned().into())?;
 
     let reply = proxy
         .call_with_flags(
             "DisableUnitFiles",
             MethodFlags::AllowInteractiveAuth.into(),
             &DynamicTuple((files, false)),
-        )
-        .await?;
-    Ok(reply)
-}
-
-pub async fn reload(proxy: &Proxy<'static>) -> zbus::Result<Option<()>> {
-    let reply = proxy
-        .call_with_flags(
-            "Reload",
-            MethodFlags::AllowInteractiveAuth.into(),
-            &DynamicTuple(()),
         )
         .await?;
     Ok(reply)

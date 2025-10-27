@@ -17,7 +17,6 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-
 use std::num::NonZero;
 
 use magpie_platform::services::Service;
@@ -27,13 +26,13 @@ mod systemd;
 
 enum ServiceCacheKind {
     None,
-    SystemD((systemd::SystemD, Option<systemd::SystemD>)),
+    SystemD((systemd::SystemD, systemd::SystemD)),
     OpenRC(openrc::OpenRC),
 }
 
 enum ServiceManagerKind {
     None,
-    SystemD((systemd::ServiceManager, Option<systemd::ServiceManager>)),
+    SystemD((systemd::ServiceManager, systemd::ServiceManager)),
     OpenRC(openrc::ServiceManager),
 }
 
@@ -51,10 +50,14 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
     where
         Self: Sized,
     {
-        let kind = match systemd::SystemD::system_systemd() {
-            Ok(systemd) => {
-                ServiceCacheKind::SystemD((systemd, systemd::SystemD::user_systemd().ok()))
-            }
+        let kind = match systemd::SystemD::systemd_system() {
+            Ok(system) => match systemd::SystemD::systemd_user() {
+                Ok(user) => ServiceCacheKind::SystemD((system, user)),
+                Err(e) => {
+                    log::error!("Initialized SystemD service cache without user bus: {e}");
+                    ServiceCacheKind::None
+                }
+            },
             Err(e) => {
                 log::debug!("Failed to initialize SystemD service cache: {e}");
                 match openrc::OpenRC::new() {
@@ -84,17 +87,15 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
                     }
                 };
 
-                if let Some(user_bus) = user_bus {
-                    let services = match user_bus.list_services() {
-                        Ok(services) => services,
-                        Err(e) => {
-                            log::debug!("Failed to list systemd services: {e}");
-                            return;
-                        }
-                    };
+                let services = match user_bus.list_services() {
+                    Ok(services) => services,
+                    Err(e) => {
+                        log::debug!("Failed to list systemd services: {e}");
+                        return;
+                    }
+                };
 
-                    self.services.extend(services);
-                }
+                self.services.extend(services);
             }
             ServiceCacheKind::OpenRC(openrc) => {
                 self.services = match openrc.list_services() {
@@ -107,6 +108,8 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
             }
             ServiceCacheKind::None => {}
         }
+
+        self.services.sort_unstable_by_key(|service| service.id);
     }
 
     fn cached_entries(&self) -> &[Service] {
@@ -115,11 +118,17 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
 }
 
 impl magpie_platform::services::ServiceManager for ServiceManager {
+    type ServiceCache = ServiceCache;
+
     fn new() -> Self {
         let kind = match systemd::ServiceManager::system_manager() {
-            Ok(systemd) => {
-                ServiceManagerKind::SystemD((systemd, systemd::ServiceManager::user_manager().ok()))
-            }
+            Ok(system) => match systemd::ServiceManager::user_manager() {
+                Ok(user) => ServiceManagerKind::SystemD((system, user)),
+                Err(e) => {
+                    log::error!("Initialized SystemD service manager without user bus: {e}");
+                    ServiceManagerKind::None
+                }
+            },
             Err(e) => {
                 log::debug!("Failed to initialize SystemD service manager: {e}");
                 match openrc::ServiceManager::new() {
@@ -135,22 +144,29 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         Self { kind }
     }
 
-    fn logs(&self, id: &str, pid: Option<NonZero<u32>>) -> Option<String> {
+    fn logs(
+        &self,
+        service_cache: &ServiceCache,
+        id: u64,
+        pid: Option<NonZero<u32>>,
+    ) -> Option<String> {
         match &self.kind {
-            ServiceManagerKind::SystemD((system_bus, user_bus)) => {
-                match system_bus.service_logs(id, pid) {
+            ServiceManagerKind::SystemD((system, user)) => {
+                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                else {
+                    log::warn!("Service with id {id} not found");
+                    return None;
+                };
+
+                match svc_mgr.service_logs(&service.name, pid) {
                     Ok(logs) => Some(logs),
-                    Err(es) => match user_bus.as_ref().map(|bus| bus.service_logs(id, pid)) {
-                        Some(Ok(logs)) => Some(logs),
-                        None => {
-                            log::warn!("Failed to get logs for systemd service {id}: {es}");
-                            None
-                        }
-                        Some(Err(eu)) => {
-                            log::warn!("Failed to get logs for systemd service {id}: {es} & {eu}");
-                            None
-                        }
-                    },
+                    Err(e) => {
+                        log::warn!(
+                            "Failed to get logs for systemd service {} {e}",
+                            service.name
+                        );
+                        None
+                    }
                 }
             }
             ServiceManagerKind::OpenRC(_) => None,
@@ -158,123 +174,180 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         }
     }
 
-    fn start(&self, id: &str) {
+    fn start(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
-            ServiceManagerKind::SystemD((system_bus, user_bus)) => {
-                match system_bus.start_service(id) {
+            ServiceManagerKind::SystemD((system, user)) => {
+                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match svc_mgr.start_service(&service.name) {
                     Ok(_) => {}
-                    Err(es) => match user_bus.as_ref().map(|bus| bus.start_service(id)) {
-                        Some(Ok(_)) => {}
-                        None => {
-                            log::warn!("Failed to start systemd service {id}: {es}");
-                        }
-                        Some(Err(eu)) => {
-                            log::warn!("Failed to start systemd service {id}: {es} & {eu}");
-                        }
-                    },
+                    Err(e) => {
+                        log::warn!("Failed to start systemd service {}: {e}", service.name);
+                    }
                 }
             }
-            ServiceManagerKind::OpenRC(openrc) => match openrc.start_service(id) {
-                Ok(_) => {}
-                Err(e) => log::warn!("Failed to start OpenRC service {id}: {e}"),
-            },
+            ServiceManagerKind::OpenRC(openrc) => {
+                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match openrc.start_service(&service.name) {
+                    Ok(_) => {}
+                    Err(e) => log::warn!("Failed to start OpenRC service {}: {e}", service.name),
+                }
+            }
             ServiceManagerKind::None => {}
         }
     }
 
-    fn stop(&self, id: &str) {
+    fn stop(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
-            ServiceManagerKind::SystemD((system_bus, user_bus)) => {
-                match system_bus.stop_service(id) {
+            ServiceManagerKind::SystemD((system, user)) => {
+                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match svc_mgr.stop_service(&service.name) {
                     Ok(_) => {}
-                    Err(es) => match user_bus.as_ref().map(|bus| bus.stop_service(id)) {
-                        Some(Ok(_)) => {}
-                        None => {
-                            log::warn!("Failed to stop systemd service {id}: {es}");
-                        }
-                        Some(Err(eu)) => {
-                            log::warn!("Failed to stop systemd service {id}: {es} & {eu}");
-                        }
-                    },
+                    Err(e) => {
+                        log::warn!("Failed to stop systemd service {}: {e}", service.name);
+                    }
                 }
             }
-            ServiceManagerKind::OpenRC(openrc) => match openrc.stop_service(id) {
-                Ok(_) => {}
-                Err(e) => log::warn!("Failed to stop OpenRC service {id}: {e}"),
-            },
+            ServiceManagerKind::OpenRC(openrc) => {
+                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match openrc.stop_service(&service.name) {
+                    Ok(_) => {}
+                    Err(e) => log::warn!("Failed to stop OpenRC service {}: {e}", service.name),
+                }
+            }
             ServiceManagerKind::None => {}
         }
     }
 
-    fn restart(&self, id: &str) {
+    fn restart(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
-            ServiceManagerKind::SystemD((system_bus, user_bus)) => {
-                match system_bus.restart_service(id) {
+            ServiceManagerKind::SystemD((system, user)) => {
+                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match svc_mgr.restart_service(&service.name) {
                     Ok(_) => {}
-                    Err(es) => match user_bus.as_ref().map(|bus| bus.restart_service(id)) {
-                        Some(Ok(_)) => {}
-                        None => {
-                            log::warn!("Failed to restart systemd service {id}: {es}");
-                        }
-                        Some(Err(eu)) => {
-                            log::warn!("Failed to restart systemd service {id}: {es} & {eu}");
-                        }
-                    },
+                    Err(e) => {
+                        log::warn!("Failed to restart systemd service {}: {e}", service.name);
+                    }
                 }
             }
-            ServiceManagerKind::OpenRC(openrc) => match openrc.restart_service(id) {
-                Ok(_) => {}
-                Err(e) => log::warn!("Failed to restart OpenRC service {id}: {e}"),
-            },
+            ServiceManagerKind::OpenRC(openrc) => {
+                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match openrc.restart_service(&service.name) {
+                    Ok(_) => {}
+                    Err(e) => log::warn!("Failed to restart OpenRC service {}: {e}", service.name),
+                }
+            }
             ServiceManagerKind::None => {}
         }
     }
 
-    fn enable(&self, id: &str) {
+    fn enable(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
-            ServiceManagerKind::SystemD((system_bus, user_bus)) => {
-                match system_bus.enable_service(id) {
+            ServiceManagerKind::SystemD((system, user)) => {
+                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match svc_mgr.enable_service(&service.name) {
                     Ok(_) => {}
-                    Err(es) => match user_bus.as_ref().map(|bus| bus.enable_service(id)) {
-                        Some(Ok(_)) => {}
-                        None => {
-                            log::warn!("Failed to enable systemd service {id}: {es}");
-                        }
-                        Some(Err(eu)) => {
-                            log::warn!("Failed to enable systemd service {id}: {es} & {eu}");
-                        }
-                    },
+                    Err(e) => {
+                        log::warn!("Failed to enable systemd service {}: {e}", service.name);
+                    }
                 }
             }
-            ServiceManagerKind::OpenRC(openrc) => match openrc.enable_service(id) {
-                Ok(_) => {}
-                Err(e) => log::warn!("Failed to enable OpenRC service {id}: {e}"),
-            },
+            ServiceManagerKind::OpenRC(openrc) => {
+                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match openrc.enable_service(&service.name) {
+                    Ok(_) => {}
+                    Err(e) => log::warn!("Failed to enable OpenRC service {}: {e}", service.name),
+                }
+            }
             ServiceManagerKind::None => {}
         }
     }
 
-    fn disable(&self, id: &str) {
+    fn disable(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
-            ServiceManagerKind::SystemD((system_bus, user_bus)) => {
-                match system_bus.disable_service(id) {
+            ServiceManagerKind::SystemD((system, user)) => {
+                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match svc_mgr.disable_service(&service.name) {
                     Ok(_) => {}
-                    Err(es) => match user_bus.as_ref().map(|bus| bus.disable_service(id)) {
-                        Some(Ok(_)) => {}
-                        None => {
-                            log::warn!("Failed to disable systemd service {id}: {es}");
-                        }
-                        Some(Err(eu)) => {
-                            log::warn!("Failed to disable systemd service {id}: {es} & {eu}");
-                        }
-                    },
+                    Err(e) => {
+                        log::warn!("Failed to disable systemd service {}: {e}", service.name);
+                    }
                 }
             }
-            ServiceManagerKind::OpenRC(openrc) => match openrc.disable_service(id) {
-                Ok(_) => {}
-                Err(e) => log::warn!("Failed to disable OpenRC service {id}: {e}"),
-            },
+            ServiceManagerKind::OpenRC(openrc) => {
+                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                    log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                match openrc.disable_service(&service.name) {
+                    Ok(_) => {}
+                    Err(e) => log::warn!("Failed to disable OpenRC service {}: {e}", service.name),
+                }
+            }
             ServiceManagerKind::None => {}
         }
     }
+}
+
+fn find_service_by_id<'sm, 'sc>(
+    id: u64,
+    service_cache: &'sc ServiceCache,
+    system_mgr: &'sm systemd::ServiceManager,
+    user_mgr: &'sm systemd::ServiceManager,
+) -> Option<(&'sm systemd::ServiceManager, &'sc Service)> {
+    service_cache
+        .services
+        .iter()
+        .find(|service| service.id == id)
+        .map(|service| {
+            (
+                if service.is_user_service {
+                    user_mgr
+                } else {
+                    system_mgr
+                },
+                service,
+            )
+        })
 }

@@ -21,8 +21,10 @@
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fs::OpenOptions;
+use std::hash::Hasher;
 use std::sync::OnceLock;
 
+use ahash::AHasher;
 use libloading::Library;
 use thiserror::Error;
 
@@ -195,11 +197,17 @@ impl OpenRC {
                 };
 
                 let service_name = service_name.to_string_lossy();
+                let service_id = {
+                    let mut hasher = AHasher::default();
+                    hasher.write(service_name.as_bytes());
+                    hasher.finish()
+                };
                 let state: State = unsafe { std::mem::transmute(state & 0xFF) };
                 result.insert(
-                    service_name.to_string(),
+                    service_id,
                     Service {
-                        id: service_name.to_string(),
+                        id: service_id,
+                        name: service_name.to_string(),
                         description: if description.is_empty() {
                             None
                         } else {
@@ -287,12 +295,18 @@ impl OpenRC {
                 };
 
                 let service_name = service_name.to_string_lossy();
+                let service_id = {
+                    let mut hasher = AHasher::default();
+                    hasher.write(service_name.as_bytes());
+                    hasher.finish()
+                };
                 let state: State = unsafe { std::mem::transmute(state & 0xFF) };
-                if !result.contains_key(service_name.as_ref()) {
+                if !result.contains_key(&service_id) {
                     result.insert(
-                        service_name.to_string(),
+                        service_id,
                         Service {
-                            id: service_name.to_string(),
+                            id: service_id,
+                            name: service_name.to_string(),
                             description: if description.is_empty() {
                                 None
                             } else {

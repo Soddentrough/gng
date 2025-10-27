@@ -25,37 +25,38 @@ package magpie.services;
 import "common.proto";
 
 message Service {
-  required string id = 1;
-  optional string description = 2;
-  required bool enabled = 3;
-  required bool running = 4;
-  required bool failed = 5;
-  optional uint32 pid = 6;
-  optional string user = 7;
-  optional string group = 8;
-  required bool is_user_service = 9;
-  optional string file_path = 10;
+  required uint64 id = 1;
+  required string name = 2;
+  optional string description = 3;
+  required bool enabled = 4;
+  required bool running = 5;
+  required bool failed = 6;
+  optional uint32 pid = 7;
+  optional string user = 8;
+  optional string group = 9;
+  required bool is_user_service = 10;
+  optional string file_path = 11;
 }
 
 message RequestServiceList {}
 message RequestServiceLogs {
-  required string service_id = 1;
+  required uint64 service_id = 1;
   optional uint32 pid = 2;
 }
 message RequestServiceStart {
-  required string service_id = 1;
+  required uint64 service_id = 1;
 }
 message RequestServiceStop {
-  required string service_id = 1;
+  required uint64 service_id = 1;
 }
 message RequestServiceRestart {
-  required string service_id = 1;
+  required uint64 service_id = 1;
 }
 message RequestServiceEnable {
-  required string service_id = 1;
+  required uint64 service_id = 1;
 }
 message RequestServiceDisable {
-  required string service_id = 1;
+  required uint64 service_id = 1;
 }
 
 message ServicesRequest {

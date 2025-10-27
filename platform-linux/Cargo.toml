@@ -23,6 +23,11 @@ vt100 = "0.16"
 virtual-terminal = "0.1"
 futures = "0.3" # used to poll dbus streams (disk impl)
 
+[dependencies.ahash]
+version = "0.8"
+default-features = false
+features = ["compile-time-rng"]
+
 [dependencies.bincode]
 version = "2.0"
 features = ["serde"]

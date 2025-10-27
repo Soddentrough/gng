@@ -24,10 +24,13 @@ use std::str::from_utf8_unchecked;
 use std::sync::OnceLock;
 
 use libloading::{Library, Symbol};
+use zbus::proxy::MethodFlags;
+use zbus::zvariant::DynamicTuple;
 use zbus::{Connection, Proxy};
 
-use super::{service, SystemDError, SystemDManagerProxy};
 use crate::{async_runtime, sync, system_bus, user_bus};
+
+use super::{service, SystemDError, SystemDManagerProxy};
 
 #[allow(dead_code)]
 mod ffi {
@@ -315,30 +318,14 @@ impl ServiceManager {
         Ok(messages.join("\n"))
     }
 
-    async fn check_service_exists(
-        systemd1: &Proxy<'static>,
-        service: String,
-    ) -> Option<Result<(), SystemDError>> {
-        match service::exists(systemd1, service).await {
-            Ok(Some(_)) => None,
-            Ok(None) => Some(Err(SystemDError::JournalAddMatchError(
-                "Unexpectedly got empty path".to_string(),
-            ))),
-            Err(e) => Some(Err(SystemDError::DBusError(e))),
-        }
-    }
-
     pub fn start_service(&self, service: &str) -> Result<(), SystemDError> {
-        let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
-        let service = service.to_string();
 
-        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
-            return value;
-        }
+        let systemd1 = self.systemd1.as_ref().clone();
+        let name = service.to_owned();
 
         rt.spawn(async move {
-            match service::start(&systemd1, service, "fail").await {
+            match service::start(&systemd1, &name, "fail").await {
                 Ok(_) => {}
                 Err(e) => {
                     log::error!("Failed to start service: {e}");
@@ -351,16 +338,13 @@ impl ServiceManager {
     }
 
     pub fn stop_service(&self, service: &str) -> Result<(), SystemDError> {
-        let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
-        let service = service.to_string();
 
-        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
-            return value;
-        }
+        let systemd1 = self.systemd1.as_ref().clone();
+        let name = service.to_owned();
 
         rt.spawn(async move {
-            match service::stop(&systemd1, service, "replace").await {
+            match service::stop(&systemd1, &name, "replace").await {
                 Ok(_) => {}
                 Err(e) => {
                     log::error!("Failed to stop service: {e}");
@@ -373,16 +357,13 @@ impl ServiceManager {
     }
 
     pub fn restart_service(&self, service: &str) -> Result<(), SystemDError> {
-        let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
-        let service = service.to_string();
 
-        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
-            return value;
-        }
+        let systemd1 = self.systemd1.as_ref().clone();
+        let service = service.to_owned();
 
         rt.spawn(async move {
-            match service::restart(&systemd1, service, "fail").await {
+            match service::restart(&systemd1, &service, "fail").await {
                 Ok(_) => {}
                 Err(e) => {
                     log::error!("Failed to restart service: {e}");
@@ -395,16 +376,13 @@ impl ServiceManager {
     }
 
     pub fn enable_service(&self, service: &str) -> Result<(), SystemDError> {
-        let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
-        let service = service.to_string();
 
-        if let Some(value) = sync!(rt, Self::check_service_exists(&systemd1, service.clone())) {
-            return value;
-        }
+        let systemd1 = self.systemd1.as_ref().clone();
+        let service = service.to_owned();
 
         rt.spawn(async move {
-            match service::enable(&systemd1, service).await {
+            match service::enable(&systemd1, &service).await {
                 Ok(_) => {}
                 Err(e) => {
                     log::error!("Failed to enable service: {e}");
@@ -412,7 +390,7 @@ impl ServiceManager {
                 }
             }
 
-            match service::reload(&systemd1).await {
+            match daemon_reload(&systemd1).await {
                 Ok(_) => {}
                 Err(e) => {
                     log::error!("Failed to reload systemd daemon: {e}");
@@ -425,22 +403,13 @@ impl ServiceManager {
     }
 
     pub fn disable_service(&self, service: &str) -> Result<(), SystemDError> {
-        let systemd1 = self.systemd1.as_ref().clone();
         let rt = async_runtime();
-        let service = service.to_string();
 
-        match sync!(rt, service::exists(&systemd1, service.clone())) {
-            Ok(Some(path)) => println!("{:?}", path),
-            Ok(None) => {
-                return Err(SystemDError::JournalAddMatchError("Wat?".to_string()));
-            }
-            Err(e) => {
-                return Err(SystemDError::DBusError(e));
-            }
-        }
+        let systemd1 = self.systemd1.as_ref().clone();
+        let service = service.to_owned();
 
         rt.spawn(async move {
-            match service::disable(&systemd1, service).await {
+            match service::disable(&systemd1, &service).await {
                 Ok(_) => {}
                 Err(e) => {
                     log::error!("Failed to enable service: {e}");
@@ -448,7 +417,7 @@ impl ServiceManager {
                 }
             }
 
-            match service::reload(&systemd1).await {
+            match daemon_reload(&systemd1).await {
                 Ok(_) => {}
                 Err(e) => {
                     log::error!("Failed to reload systemd daemon: {e}");
@@ -459,6 +428,17 @@ impl ServiceManager {
 
         Ok(())
     }
+}
+
+async fn daemon_reload(proxy: &Proxy<'static>) -> zbus::Result<Option<()>> {
+    let reply = proxy
+        .call_with_flags(
+            "Reload",
+            MethodFlags::AllowInteractiveAuth.into(),
+            &DynamicTuple(()),
+        )
+        .await?;
+    Ok(reply)
 }
 
 #[cfg(test)]
@@ -482,14 +462,14 @@ mod tests {
 
     #[test]
     fn test_disable_enable_service() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::system_systemd()?;
+        let mut systemd = SystemD::systemd_system()?;
         let svc_mgr = ServiceManager::system_manager()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
 
         let service = services
             .iter()
-            .find(|s| s.id.as_str() == "NetworkManager.service")
+            .find(|(_, s)| s.name.as_str() == "NetworkManager.service")
             .unwrap();
 
         eprintln!("{:?}", std::env::args());
@@ -498,11 +478,11 @@ mod tests {
             "/etc/systemd/system/multi-user.target.wants/NetworkManager.service",
         );
 
-        svc_mgr.disable_service(&service.id)?;
+        svc_mgr.disable_service(&service.1.name, &systemd)?;
         std::thread::sleep(Duration::from_secs(10));
         assert!(!nm_service_path.exists());
 
-        svc_mgr.enable_service(&service.id)?;
+        svc_mgr.enable_service(&service.1.name, &systemd)?;
         std::thread::sleep(Duration::from_secs(1));
         assert!(nm_service_path.exists());
 
@@ -511,36 +491,36 @@ mod tests {
 
     #[test]
     fn test_stop_start_service() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::system_systemd()?;
+        let mut systemd = SystemD::systemd_system()?;
         let svc_mgr = ServiceManager::system_manager()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
 
         let service = services
             .iter()
-            .find(|s| s.id.as_str() == "NetworkManager.service")
+            .find(|(_, s)| s.name.as_str() == "NetworkManager.service")
             .unwrap();
 
-        svc_mgr.stop_service(&service.id)?;
+        svc_mgr.stop_service(&service.1.name)?;
         std::thread::sleep(Duration::from_secs(10));
-        svc_mgr.start_service(&service.id)?;
+        svc_mgr.start_service(&service.1.name)?;
 
         Ok(())
     }
 
     #[test]
     fn test_restart_service() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::system_systemd()?;
+        let mut systemd = SystemD::systemd_system()?;
         let svc_mgr = ServiceManager::system_manager()?;
         let services = systemd.list_services()?;
         assert!(!services.is_empty());
 
         let service = services
             .iter()
-            .find(|s| s.id.as_str() == "NetworkManager.service")
+            .find(|s| s.1.name.as_str() == "NetworkManager.service")
             .unwrap();
 
-        svc_mgr.restart_service(&service.id)?;
+        svc_mgr.restart_service(&service.1.name)?;
 
         Ok(())
     }
