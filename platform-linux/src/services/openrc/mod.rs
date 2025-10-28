@@ -115,7 +115,7 @@ impl OpenRC {
         })
     }
 
-    pub fn list_services(&self) -> Result<Vec<Service>, OpenRCError> {
+    pub fn list_services(&self) -> Result<HashMap<u64, Service>, OpenRCError> {
         let runlevels = unsafe { (self.fn_rc_runlevel_list)() };
         if runlevels.is_null() {
             log::warn!("Empty runlevel list returned from OpenRC");
@@ -219,7 +219,6 @@ impl OpenRC {
                         pid: if pid == 0 { None } else { Some(pid) },
                         user: Some("root".to_owned()),
                         group: Some("root".to_owned()),
-                        is_user_service: false,
                         file_path: None,
                     },
                 );
@@ -318,7 +317,6 @@ impl OpenRC {
                             pid: if pid == 0 { None } else { Some(pid) },
                             user: Some("root".to_owned()),
                             group: Some("root".to_owned()),
-                            is_user_service: false,
                             file_path: None,
                         },
                     );
@@ -334,7 +332,7 @@ impl OpenRC {
             return Err(OpenRCError::MissingServices);
         }
 
-        Ok(result.into_values().collect())
+        Ok(result)
     }
 }
 

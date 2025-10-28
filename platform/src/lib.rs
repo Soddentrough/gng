@@ -303,8 +303,22 @@ where
         self.processes.process_manager.suspend_processes(pids)
     }
 
-    pub fn services(&self) -> Vec<Service> {
-        self.services.local_cache.lock().clone()
+    pub fn user_services(&self) -> Vec<Service> {
+        self.services
+            .user_local_cache
+            .lock()
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    pub fn system_services(&self) -> Vec<Service> {
+        self.services
+            .system_local_cache
+            .lock()
+            .values()
+            .cloned()
+            .collect()
     }
 
     pub fn service_logs(&self, id: u64, pid: Option<NonZeroU32>) -> Option<String> {

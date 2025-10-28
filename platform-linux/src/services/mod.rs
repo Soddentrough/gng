@@ -17,6 +17,8 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
+use std::collections::HashMap;
 use std::num::NonZero;
 
 use magpie_platform::services::Service;
@@ -38,7 +40,8 @@ enum ServiceManagerKind {
 
 pub struct ServiceCache {
     kind: ServiceCacheKind,
-    services: Vec<Service>,
+    user_services: HashMap<u64, Service>,
+    system_services: HashMap<u64, Service>,
 }
 
 pub struct ServiceManager {
@@ -72,48 +75,51 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
 
         Self {
             kind,
-            services: Vec::new(),
+            user_services: HashMap::new(),
+            system_services: HashMap::new(),
         }
     }
 
     fn refresh(&mut self) {
         match &mut self.kind {
-            ServiceCacheKind::SystemD((system_bus, user_bus)) => {
-                self.services = match system_bus.list_services() {
-                    Ok(services) => services,
+            ServiceCacheKind::SystemD((system, user)) => {
+                match user.list_services() {
+                    Ok(mut services) => {
+                        std::mem::swap(&mut self.user_services, &mut services);
+                    }
                     Err(e) => {
-                        log::debug!("Failed to list systemd services: {e}");
-                        return;
+                        log::error!("Failed to list systemd services: {e}");
                     }
                 };
 
-                let services = match user_bus.list_services() {
-                    Ok(services) => services,
+                match system.list_services() {
+                    Ok(mut services) => {
+                        std::mem::swap(&mut self.system_services, &mut services);
+                    }
                     Err(e) => {
-                        log::debug!("Failed to list systemd services: {e}");
-                        return;
+                        log::error!("Failed to list systemd services: {e}");
                     }
                 };
-
-                self.services.extend(services);
             }
             ServiceCacheKind::OpenRC(openrc) => {
-                self.services = match openrc.list_services() {
+                self.system_services = match openrc.list_services() {
                     Ok(services) => services,
                     Err(e) => {
-                        log::debug!("Failed to list OpenRC services: {e}");
+                        log::error!("Failed to list OpenRC services: {e}");
                         return;
                     }
                 };
             }
             ServiceCacheKind::None => {}
         }
-
-        self.services.sort_unstable_by_key(|service| service.id);
     }
 
-    fn cached_entries(&self) -> &[Service] {
-        &self.services
+    fn user_entries(&self) -> &HashMap<u64, Service> {
+        &self.user_services
+    }
+
+    fn system_entries(&self) -> &HashMap<u64, Service> {
+        &self.system_services
     }
 }
 
@@ -191,7 +197,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
                 }
             }
             ServiceManagerKind::OpenRC(openrc) => {
-                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                let Some(service) = service_cache.system_services.get(&id) else {
                     log::warn!("Service with id {id} not found");
                     return;
                 };
@@ -222,7 +228,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
                 }
             }
             ServiceManagerKind::OpenRC(openrc) => {
-                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                let Some(service) = service_cache.system_services.get(&id) else {
                     log::warn!("Service with id {id} not found");
                     return;
                 };
@@ -253,7 +259,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
                 }
             }
             ServiceManagerKind::OpenRC(openrc) => {
-                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                let Some(service) = service_cache.system_services.get(&id) else {
                     log::warn!("Service with id {id} not found");
                     return;
                 };
@@ -284,7 +290,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
                 }
             }
             ServiceManagerKind::OpenRC(openrc) => {
-                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                let Some(service) = service_cache.system_services.get(&id) else {
                     log::warn!("Service with id {id} not found");
                     return;
                 };
@@ -315,7 +321,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
                 }
             }
             ServiceManagerKind::OpenRC(openrc) => {
-                let Some(service) = service_cache.services.iter().find(|s| s.id == id) else {
+                let Some(service) = service_cache.system_services.get(&id) else {
                     log::warn!("Service with id {id} not found");
                     return;
                 };
@@ -337,17 +343,13 @@ fn find_service_by_id<'sm, 'sc>(
     user_mgr: &'sm systemd::ServiceManager,
 ) -> Option<(&'sm systemd::ServiceManager, &'sc Service)> {
     service_cache
-        .services
-        .iter()
-        .find(|service| service.id == id)
-        .map(|service| {
-            (
-                if service.is_user_service {
-                    user_mgr
-                } else {
-                    system_mgr
-                },
-                service,
-            )
+        .user_services
+        .get(&id)
+        .map(|s| (user_mgr, s))
+        .or_else(|| {
+            service_cache
+                .system_services
+                .get(&id)
+                .map(|s| (system_mgr, s))
         })
 }

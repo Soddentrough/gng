@@ -345,7 +345,7 @@ impl SystemD {
         }
     }
 
-    pub fn list_services(&mut self) -> Result<Vec<Service>, SystemDError> {
+    pub fn list_services(&mut self) -> Result<HashMap<u64, Service>, SystemDError> {
         let rt = async_runtime();
 
         let files_changed = if let Some(ref mut file_change_stream) = self.unit_files_changed {
@@ -478,8 +478,6 @@ impl SystemD {
                     user: None,
                     group: None,
 
-                    is_user_service: self.bus_id == "user-bus",
-
                     file_path: unit_file_path.cloned(),
                 };
 
@@ -499,7 +497,7 @@ impl SystemD {
         Ok(self
             .service_cache
             .values()
-            .map(|s| s.service.clone())
+            .map(|s| (s.service.id, s.service.clone()))
             .collect())
     }
 }

@@ -34,8 +34,7 @@ message Service {
   optional uint32 pid = 7;
   optional string user = 8;
   optional string group = 9;
-  required bool is_user_service = 10;
-  optional string file_path = 11;
+  optional string file_path = 10;
 }
 
 message RequestServiceList {}
@@ -61,13 +60,14 @@ message RequestServiceDisable {
 
 message ServicesRequest {
   oneof request {
-    RequestServiceList service_list = 1;
-    RequestServiceLogs service_logs = 2;
-    RequestServiceStart service_start = 3;
-    RequestServiceStop service_stop = 4;
-    RequestServiceRestart service_restart = 5;
-    RequestServiceEnable service_enable = 6;
-    RequestServiceDisable service_disable = 7;
+    RequestServiceList system_service_list = 1;
+    RequestServiceList user_service_list = 2;
+    RequestServiceLogs service_logs = 3;
+    RequestServiceStart service_start = 4;
+    RequestServiceStop service_stop = 5;
+    RequestServiceRestart service_restart = 6;
+    RequestServiceEnable service_enable = 7;
+    RequestServiceDisable service_disable = 8;
   }
 }
 
