@@ -196,10 +196,22 @@ pub fn req_suspend_processes(pids: Vec<u32>) -> Request {
     }
 }
 
-pub fn req_get_services() -> Request {
+pub fn req_get_system_services() -> Request {
     Request {
         body: Some(Body::GetServices(ServicesRequest {
-            request: Some(services_request::Request::ServiceList(Default::default())),
+            request: Some(services_request::Request::SystemServiceList(
+                Default::default(),
+            )),
+        })),
+    }
+}
+
+pub fn req_get_user_services() -> Request {
+    Request {
+        body: Some(Body::GetServices(ServicesRequest {
+            request: Some(services_request::Request::UserServiceList(
+                Default::default(),
+            )),
         })),
     }
 }

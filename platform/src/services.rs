@@ -18,6 +18,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+use std::collections::HashMap;
 use std::num::NonZero;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -40,7 +41,8 @@ pub trait ServiceCache {
         Self: Sized;
 
     fn refresh(&mut self);
-    fn cached_entries(&self) -> &[Service];
+    fn user_entries(&self) -> &HashMap<u64, Service>;
+    fn system_entries(&self) -> &HashMap<u64, Service>;
 }
 
 pub trait ServiceManager {
@@ -65,7 +67,8 @@ where
 {
     pub(crate) services: Mutex<SC>,
     pub(crate) service_manager: SM,
-    pub(crate) local_cache: Mutex<Vec<Service>>,
+    pub(crate) user_local_cache: Mutex<HashMap<u64, Service>>,
+    pub(crate) system_local_cache: Mutex<HashMap<u64, Service>>,
     refreshing: AtomicBool,
 }
 
@@ -78,7 +81,8 @@ where
         Self {
             services: Mutex::new(SC::new()),
             service_manager: SM::new(),
-            local_cache: Mutex::new(Vec::new()),
+            user_local_cache: Mutex::new(HashMap::new()),
+            system_local_cache: Mutex::new(HashMap::new()),
             refreshing: AtomicBool::new(false),
         }
     }
@@ -86,7 +90,8 @@ where
     pub fn refresh(&self) {
         let mut services = self.services.lock();
         services.refresh();
-        *self.local_cache.lock() = services.cached_entries().to_vec();
+        *self.user_local_cache.lock() = services.user_entries().clone();
+        *self.system_local_cache.lock() = services.system_entries().clone();
     }
 
     pub fn refresh_async(&'static self, thread_pool: &ThreadPool) {

@@ -37,8 +37,16 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
     let cache = data_cache();
 
     let response = match kind {
-        Some(ServicesRequestKind::ServiceList(_)) => {
-            let services = cache.services();
+        Some(ServicesRequestKind::UserServiceList(_)) => {
+            let services = cache.user_services();
+            Response {
+                body: Some(ResponseBody::Services(ServicesResponse {
+                    response: Some(ServiceResponseKind::Services(ServiceList { services })),
+                })),
+            }
+        }
+        Some(ServicesRequestKind::SystemServiceList(_)) => {
+            let services = cache.system_services();
             Response {
                 body: Some(ResponseBody::Services(ServicesResponse {
                     response: Some(ServiceResponseKind::Services(ServiceList { services })),
