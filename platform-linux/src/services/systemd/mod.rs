@@ -121,7 +121,6 @@ struct ServiceCache {
     pub group_receiver: PropertyStream<'static, String>,
 
     pub active_state_receiver: PropertyStream<'static, String>,
-    pub unit_file_state_receiver: PropertyStream<'static, String>,
 }
 
 impl ServiceCache {
@@ -164,40 +163,35 @@ impl ServiceCache {
             active_state_receiver: unit_proxy
                 .receive_property_changed::<String>("ActiveState")
                 .await,
-            unit_file_state_receiver: unit_proxy
-                .receive_property_changed::<String>("UnitFileState")
-                .await,
         })
     }
 
     #[inline]
     async fn update_service_properties(&mut self) -> Result<(), SystemDError> {
-        if let Some(enabled) = stream_peeker(&mut self.unit_file_state_receiver).await {
-            self.set_enabled(enabled);
-        }
+        let (active_state, pid, user, group) = tokio::join!(
+            stream_peeker(&mut self.active_state_receiver),
+            stream_peeker(&mut self.main_pid_receiver),
+            stream_peeker(&mut self.user_receiver),
+            stream_peeker(&mut self.group_receiver),
+        );
 
-        // Get the active state to update running and failed flags
-        if let Some(active_state) = stream_peeker(&mut self.active_state_receiver).await {
+        if let Some(active_state) = active_state {
             self.set_active(active_state);
         }
 
-        if let Some(pid) = stream_peeker(&mut self.main_pid_receiver).await {
+        if let Some(pid) = pid {
             self.set_pid(pid);
         }
 
-        if let Some(user) = stream_peeker(&mut self.user_receiver).await {
+        if let Some(user) = user {
             self.set_user(user);
         }
 
-        if let Some(group) = stream_peeker(&mut self.group_receiver).await {
+        if let Some(group) = group {
             self.set_group(group);
         }
 
         Ok(())
-    }
-
-    fn set_enabled(&mut self, enabled: String) {
-        self.service.enabled = enabled.to_ascii_lowercase() == "enabled"
     }
 
     fn set_active(&mut self, active_state: String) {
@@ -320,19 +314,19 @@ impl SystemD {
         })
     }
 
-    async fn list_unit_files(&self) -> HashMap<String, String> {
+    async fn list_unit_files(&self) -> HashMap<String, (String, bool)> {
         match self.systemd1.list_unit_files().await {
             Ok(unit_files) => {
                 let mut result = HashMap::new();
 
-                for (file, _) in unit_files {
+                for (file, state) in unit_files {
                     let Some(file_name) = Path::file_name(Path::new(&file)) else {
                         continue;
                     };
 
                     result.insert(
                         file_name.to_string_lossy().to_string().replace("@", ""),
-                        file,
+                        (file, &state == "enabled"),
                     );
                 }
 
@@ -355,12 +349,14 @@ impl SystemD {
         }
         .unwrap_or(false);
 
+        let mut unit_files = HashMap::new();
+
         if self
             .full_refresh_required
             .fetch_and(!self.subscribe_ok, Ordering::Acquire)
             || files_changed
         {
-            let unit_files = sync!(rt, self.list_unit_files());
+            unit_files = sync!(rt, self.list_unit_files());
 
             let preprocess_service = |(
                 name,
@@ -391,7 +387,10 @@ impl SystemD {
                     hasher.write((*unit_obj_path).as_bytes());
                     hasher.finish()
                 };
-                let unit_file_path = unit_files.get(&name);
+                let (unit_file_path, enabled) = match unit_files.get(&name) {
+                    Some((ufp, e)) => (Some(ufp.clone()), *e),
+                    None => (None, false),
+                };
                 (
                     service_id,
                     (
@@ -401,6 +400,7 @@ impl SystemD {
                         active_state,
                         unit_obj_path,
                         unit_file_path,
+                        enabled,
                     ),
                 )
             };
@@ -442,7 +442,15 @@ impl SystemD {
 
             for (
                 id,
-                (name, description, load_state, active_state, unit_obj_path, unit_file_path),
+                (
+                    name,
+                    description,
+                    load_state,
+                    active_state,
+                    unit_obj_path,
+                    unit_file_path,
+                    enabled,
+                ),
             ) in services.drain()
             {
                 if self.service_cache.contains_key(&id) {
@@ -471,14 +479,14 @@ impl SystemD {
                     } else {
                         Some(description)
                     },
-                    enabled: false,
+                    enabled,
                     running: active_state == ActiveState::Active,
                     failed: active_state == ActiveState::Failed,
                     pid: None,
                     user: None,
                     group: None,
 
-                    file_path: unit_file_path.cloned(),
+                    file_path: unit_file_path,
                 };
 
                 let Some(newval) =
@@ -492,6 +500,9 @@ impl SystemD {
 
         for service_cache in self.service_cache.values_mut() {
             let _ = sync!(rt, service_cache.update_service_properties());
+            if let Some((_, enabled)) = unit_files.get(&service_cache.service.name) {
+                service_cache.service.enabled = *enabled;
+            }
         }
 
         Ok(self
@@ -499,6 +510,10 @@ impl SystemD {
             .values()
             .map(|s| (s.service.id, s.service.clone()))
             .collect())
+    }
+
+    pub fn full_refresh_required(&self) -> &Arc<AtomicBool> {
+        &self.full_refresh_required
     }
 }
 

@@ -282,7 +282,21 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
                     return;
                 };
 
-                match svc_mgr.enable_service(&service.name) {
+                let systemd = match &service_cache.kind {
+                    ServiceCacheKind::SystemD((systemd_system, systemd_user)) => {
+                        if svc_mgr as *const _ == user as *const _ {
+                            systemd_user
+                        } else {
+                            systemd_system
+                        }
+                    }
+                    _ => {
+                        log::warn!("Service cache kind does not match service manager kind");
+                        return;
+                    }
+                };
+
+                match svc_mgr.enable_service(&service.name, systemd) {
                     Ok(_) => {}
                     Err(e) => {
                         log::warn!("Failed to enable systemd service {}: {e}", service.name);
@@ -313,7 +327,21 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
                     return;
                 };
 
-                match svc_mgr.disable_service(&service.name) {
+                let systemd = match &service_cache.kind {
+                    ServiceCacheKind::SystemD((systemd_system, systemd_user)) => {
+                        if svc_mgr as *const _ == user as *const _ {
+                            systemd_user
+                        } else {
+                            systemd_system
+                        }
+                    }
+                    _ => {
+                        log::warn!("Service cache kind does not match service manager kind");
+                        return;
+                    }
+                };
+
+                match svc_mgr.disable_service(&service.name, systemd) {
                     Ok(_) => {}
                     Err(e) => {
                         log::warn!("Failed to disable systemd service {}: {e}", service.name);

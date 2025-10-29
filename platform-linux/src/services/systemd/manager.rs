@@ -21,7 +21,8 @@
 use std::num::NonZeroU32;
 use std::slice::from_raw_parts;
 use std::str::from_utf8_unchecked;
-use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 
 use libloading::{Library, Symbol};
 use zbus::proxy::MethodFlags;
@@ -375,11 +376,16 @@ impl ServiceManager {
         Ok(())
     }
 
-    pub fn enable_service(&self, service: &str) -> Result<(), SystemDError> {
+    pub fn enable_service(
+        &self,
+        service: &str,
+        systemd: &super::SystemD,
+    ) -> Result<(), SystemDError> {
         let rt = async_runtime();
 
         let systemd1 = self.systemd1.as_ref().clone();
         let service = service.to_owned();
+        let full_refresh_required = Arc::clone(systemd.full_refresh_required());
 
         rt.spawn(async move {
             match service::enable(&systemd1, &service).await {
@@ -397,16 +403,23 @@ impl ServiceManager {
                     return;
                 }
             }
+
+            full_refresh_required.store(true, Ordering::Release);
         });
 
         Ok(())
     }
 
-    pub fn disable_service(&self, service: &str) -> Result<(), SystemDError> {
+    pub fn disable_service(
+        &self,
+        service: &str,
+        systemd: &super::SystemD,
+    ) -> Result<(), SystemDError> {
         let rt = async_runtime();
 
         let systemd1 = self.systemd1.as_ref().clone();
         let service = service.to_owned();
+        let full_refresh_required = Arc::clone(systemd.full_refresh_required());
 
         rt.spawn(async move {
             match service::disable(&systemd1, &service).await {
@@ -424,6 +437,8 @@ impl ServiceManager {
                     return;
                 }
             }
+
+            full_refresh_required.store(true, Ordering::Release);
         });
 
         Ok(())
