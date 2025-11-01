@@ -246,7 +246,15 @@ impl SystemD {
 
     fn new(bus: &'static Connection, bus_id: &'static str) -> Result<Self, SystemDError> {
         let rt = async_runtime();
-        let systemd1 = sync!(rt, SystemDManagerProxy::new(&bus))?;
+        let systemd1 = sync!(rt, async {
+            let proxy = SystemDManagerProxy::new(&bus).await?;
+
+            // Test the connection by fetching the version
+            let version = proxy.version().await?;
+            log::debug!("Connected to SystemD {} version: {}", bus_id, version);
+
+            zbus::Result::Ok(proxy)
+        })?;
 
         let full_refresh_required = Arc::new(AtomicBool::new(true));
 
