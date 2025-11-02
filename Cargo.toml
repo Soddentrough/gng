@@ -1,10 +1,10 @@
 [package]
 name = "magpie"
-version = "1.0.0"
+version = "1.1.0"
 authors = [
-    "Romeo Calota <mail@romeocalota.me>",
     "Jan Luca <janluca.oster@proton.me>",
     "jojo2357",
+    "Romeo Calota <mail@romeocalota.me>",
 ]
 edition = "2021"
 
