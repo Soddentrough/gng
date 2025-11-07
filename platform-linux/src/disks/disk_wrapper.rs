@@ -554,6 +554,8 @@ impl DiskWrapper {
             smart_temperature
         )
         .map(|f| (f * 1000.) as u32)
+        .map(|v| if v == 0 { None } else { Some(v) })
+        .flatten()
     }
 
     pub fn create_stats(&self) -> Stats {
