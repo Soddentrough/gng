@@ -28,13 +28,13 @@ mod systemd;
 
 enum ServiceCacheKind {
     None,
-    SystemD((systemd::SystemD, systemd::SystemD)),
+    SystemD((systemd::SystemD, Option<systemd::SystemD>)),
     OpenRC(openrc::OpenRC),
 }
 
 enum ServiceManagerKind {
     None,
-    SystemD((systemd::ServiceManager, systemd::ServiceManager)),
+    SystemD((systemd::ServiceManager, Option<systemd::ServiceManager>)),
     OpenRC(openrc::ServiceManager),
 }
 
@@ -55,10 +55,10 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
     {
         let kind = match systemd::SystemD::systemd_system() {
             Ok(system) => match systemd::SystemD::systemd_user() {
-                Ok(user) => ServiceCacheKind::SystemD((system, user)),
+                Ok(user) => ServiceCacheKind::SystemD((system, Some(user))),
                 Err(e) => {
                     log::error!("Initialized SystemD service cache without user bus: {e}");
-                    ServiceCacheKind::None
+                    ServiceCacheKind::SystemD((system, None))
                 }
             },
             Err(e) => {
@@ -83,13 +83,15 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
     fn refresh(&mut self) {
         match &mut self.kind {
             ServiceCacheKind::SystemD((system, user)) => {
-                match user.list_services() {
-                    Ok(mut services) => {
+                let user = user.as_mut();
+                match user.map(|user| user.list_services()) {
+                    Some(Ok(mut services)) => {
                         std::mem::swap(&mut self.user_services, &mut services);
                     }
-                    Err(e) => {
-                        log::error!("Failed to list systemd services: {e}");
+                    Some(Err(e)) => {
+                        log::error!("Failed to list systemd user services: {e}");
                     }
+                    None => {}
                 };
 
                 match system.list_services() {
@@ -97,7 +99,7 @@ impl magpie_platform::services::ServiceCache for ServiceCache {
                         std::mem::swap(&mut self.system_services, &mut services);
                     }
                     Err(e) => {
-                        log::error!("Failed to list systemd services: {e}");
+                        log::error!("Failed to list systemd system services: {e}");
                     }
                 };
             }
@@ -129,10 +131,10 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
     fn new() -> Self {
         let kind = match systemd::ServiceManager::system_manager() {
             Ok(system) => match systemd::ServiceManager::user_manager() {
-                Ok(user) => ServiceManagerKind::SystemD((system, user)),
+                Ok(user) => ServiceManagerKind::SystemD((system, Some(user))),
                 Err(e) => {
                     log::error!("Initialized SystemD service manager without user bus: {e}");
-                    ServiceManagerKind::None
+                    ServiceManagerKind::SystemD((system, None))
                 }
             },
             Err(e) => {
@@ -158,9 +160,15 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
     ) -> Option<String> {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
-                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                let Some((svc_mgr, service)) =
+                    find_service_by_id(id, &service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
+                    return None;
+                };
+
+                let Some(svc_mgr) = svc_mgr else {
+                    log::warn!("Service manager not found for service id {id}");
                     return None;
                 };
 
@@ -183,9 +191,15 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
     fn start(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
-                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                let Some((svc_mgr, service)) =
+                    find_service_by_id(id, &service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                let Some(svc_mgr) = svc_mgr else {
+                    log::warn!("Service manager not found for service id {id}");
                     return;
                 };
 
@@ -214,9 +228,15 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
     fn stop(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
-                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                let Some((svc_mgr, service)) =
+                    find_service_by_id(id, &service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                let Some(svc_mgr) = svc_mgr else {
+                    log::warn!("Service manager not found for service id {id}");
                     return;
                 };
 
@@ -245,9 +265,15 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
     fn restart(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
-                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                let Some((svc_mgr, service)) =
+                    find_service_by_id(id, &service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
+                    return;
+                };
+
+                let Some(svc_mgr) = svc_mgr else {
+                    log::warn!("Service manager not found for service id {id}");
                     return;
                 };
 
@@ -276,18 +302,30 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
     fn enable(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
-                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                let Some((svc_mgr, service)) =
+                    find_service_by_id(id, &service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return;
                 };
 
+                let Some(svc_mgr) = svc_mgr else {
+                    log::warn!("Service manager not found for service id {id}");
+                    return;
+                };
+
                 let systemd = match &service_cache.kind {
                     ServiceCacheKind::SystemD((systemd_system, systemd_user)) => {
-                        if svc_mgr as *const _ == user as *const _ {
-                            systemd_user
-                        } else {
+                        if svc_mgr as *const _ == system as *const _ {
                             systemd_system
+                        } else {
+                            let Some(systemd_user) = systemd_user else {
+                                log::warn!(
+                                    "User service cache manager not found for service id {id}"
+                                );
+                                return;
+                            };
+                            systemd_user
                         }
                     }
                     _ => {
@@ -321,18 +359,30 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
     fn disable(&self, service_cache: &ServiceCache, id: u64) {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
-                let Some((svc_mgr, service)) = find_service_by_id(id, &service_cache, system, user)
+                let Some((svc_mgr, service)) =
+                    find_service_by_id(id, &service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return;
                 };
 
+                let Some(svc_mgr) = svc_mgr else {
+                    log::warn!("Service manager not found for service id {id}");
+                    return;
+                };
+
                 let systemd = match &service_cache.kind {
                     ServiceCacheKind::SystemD((systemd_system, systemd_user)) => {
-                        if svc_mgr as *const _ == user as *const _ {
-                            systemd_user
-                        } else {
+                        if svc_mgr as *const _ == system as *const _ {
                             systemd_system
+                        } else {
+                            let Some(systemd_user) = systemd_user else {
+                                log::warn!(
+                                    "User service cache manager not found for service id {id}"
+                                );
+                                return;
+                            };
+                            systemd_user
                         }
                     }
                     _ => {
@@ -368,8 +418,8 @@ fn find_service_by_id<'sm, 'sc>(
     id: u64,
     service_cache: &'sc ServiceCache,
     system_mgr: &'sm systemd::ServiceManager,
-    user_mgr: &'sm systemd::ServiceManager,
-) -> Option<(&'sm systemd::ServiceManager, &'sc Service)> {
+    user_mgr: Option<&'sm systemd::ServiceManager>,
+) -> Option<(Option<&'sm systemd::ServiceManager>, &'sc Service)> {
     service_cache
         .user_services
         .get(&id)
@@ -378,6 +428,6 @@ fn find_service_by_id<'sm, 'sc>(
             service_cache
                 .system_services
                 .get(&id)
-                .map(|s| (system_mgr, s))
+                .map(|s| (Some(system_mgr), s))
         })
 }

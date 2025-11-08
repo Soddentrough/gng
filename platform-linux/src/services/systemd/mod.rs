@@ -341,7 +341,11 @@ impl SystemD {
                 result
             }
             Err(e) => {
-                log::error!("Failed to list unit files: {e}");
+                if let Some(_) = std::env::var_os("SNAP_CONTEXT") {
+                    log::debug!("Failed to list unit files: {e}. This is expected behavior when running as a Snap.");
+                } else {
+                    log::error!("Failed to list unit files: {e}");
+                }
                 Default::default()
             }
         }
