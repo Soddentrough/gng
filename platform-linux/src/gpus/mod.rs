@@ -26,8 +26,10 @@ use std::sync::{Arc, OnceLock};
 use magpie_platform::gpus::{Gpu, Process, ProcessKind};
 
 use crate::gpu_info_valid;
-use crate::gpus::nvtop::GpuProcessType;
-use nvtop::{GpuInfoDynamicInfoValid, GpuInfoProcessInfoValid, GpuInfoStaticInfoValid};
+
+use nvtop::{
+    GpuInfoDynamicInfoValid, GpuInfoProcessInfoValid, GpuInfoStaticInfoValid, GpuProcessType,
+};
 use run_forked::run_forked;
 
 mod gl_info;

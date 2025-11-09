@@ -62,8 +62,9 @@ where
 
             waitpid(child, None)?;
 
-            let res = bincode::serde::decode_from_slice(&data_buf, bincode::config::standard());
-            res.map(|(data, _)| data).map_err(|err| anyhow!("{err}"))
+            let res: (Result<T, String>, usize) =
+                bincode::serde::decode_from_slice(&data_buf, bincode::config::standard())?;
+            res.0.map_err(|err| anyhow!(err))
         }
         ForkResult::Child => {
             let response = f();
