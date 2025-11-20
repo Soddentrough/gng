@@ -27,9 +27,8 @@ import "common.proto";
 message Icon {
   oneof icon {
     magpie.common.Empty empty = 1;
-    string path = 2;
-    string id = 3;
-    bytes data = 4;
+    string id = 2;
+    bytes data = 3;
   }
 }
 

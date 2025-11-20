@@ -93,8 +93,21 @@ impl magpie_platform::apps::AppCache for AppCache {
                     };
 
                     if std::fs::exists(&icon).unwrap_or(false) {
-                        Icon {
-                            icon: Some(IconKind::Path(icon)),
+                        match std::fs::read(&icon) {
+                            Ok(bytes) => Icon {
+                                icon: Some(IconKind::Data(bytes)),
+                            },
+                            Err(e) => {
+                                log::debug!(
+                                    "Failed to read {} for app {}: {}",
+                                    icon,
+                                    app.id.as_ref().to_string(),
+                                    e
+                                );
+                                Icon {
+                                    icon: Some(IconKind::Id(icon)),
+                                }
+                            }
                         }
                     } else {
                         Icon {

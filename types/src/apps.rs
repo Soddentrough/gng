@@ -19,3 +19,9 @@
  */
 
 include!(concat!(env!("OUT_DIR"), "/magpie.apps.rs"));
+
+impl Default for icon::Icon {
+    fn default() -> Self {
+        icon::Icon::Empty(crate::common::Empty {})
+    }
+}
