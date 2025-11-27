@@ -22,6 +22,8 @@ use std::collections::HashMap;
 use std::num::NonZero;
 use std::path::PathBuf;
 
+use freedesktop_icons::lookup;
+
 use magpie_platform::apps::{App, Icon, IconKind};
 use magpie_platform::processes::Process;
 use magpie_platform::Mutex;
@@ -110,6 +112,32 @@ impl magpie_platform::apps::AppCache for AppCache {
                             }
                         }
                     } else {
+                        let svgfile = lookup(&icon)
+                            .force_svg()
+                            .with_cache()
+                            .find()
+                            .map(|path| std::fs::read(path).ok())
+                            .flatten();
+
+                        if let Some(bytes) = svgfile {
+                            return Icon {
+                                icon: Some(IconKind::Data(bytes)),
+                            };
+                        }
+
+                        let pngfile = lookup(&icon)
+                            .with_cache()
+                            .with_size(48)
+                            .find()
+                            .map(|path| std::fs::read(path).ok())
+                            .flatten();
+
+                        if let Some(bytes) = pngfile {
+                            return Icon {
+                                icon: Some(IconKind::Data(bytes)),
+                            };
+                        }
+
                         Icon {
                             icon: Some(IconKind::Id(icon)),
                         }
