@@ -37,14 +37,15 @@ message Request {
     oneof body {
         magpie.about.AboutRequest get_about = 1;
         magpie.apps.AppsRequest get_apps = 2;
-        magpie.cpu.CpuRequest get_cpu = 3;
-        magpie.disks.DisksRequest get_disks = 4;
-        magpie.fan.FansRequest get_fans = 5;
-        magpie.gpus.GpusRequest get_gpus = 6;
-        magpie.memory.MemoryRequest get_memory = 7;
-        magpie.network.ConnectionsRequest get_connections = 8;
-        magpie.processes.ProcessesRequest get_processes = 9;
-        magpie.services.ServicesRequest get_services = 10;
+        magpie.apps.AppsIconRequest get_apps_icons = 3;
+        magpie.cpu.CpuRequest get_cpu = 4;
+        magpie.disks.DisksRequest get_disks = 5;
+        magpie.fan.FansRequest get_fans = 6;
+        magpie.gpus.GpusRequest get_gpus = 7;
+        magpie.memory.MemoryRequest get_memory = 8;
+        magpie.network.ConnectionsRequest get_connections = 9;
+        magpie.processes.ProcessesRequest get_processes = 10;
+        magpie.services.ServicesRequest get_services = 11;
     }
 }
 
@@ -56,14 +57,15 @@ message Response {
     oneof body {
         magpie.about.AboutResponse about = 1;
         magpie.apps.AppsResponse apps = 2;
-        magpie.cpu.CpuResponse cpu = 3;
-        magpie.disks.DisksResponse disks = 4;
-        magpie.fan.FansResponse fans = 5;
-        magpie.gpus.GpusResponse gpus = 6;
-        magpie.memory.MemoryResponse memory = 7;
-        magpie.network.ConnectionsResponse connections = 8;
-        magpie.processes.ProcessesResponse processes = 9;
-        magpie.services.ServicesResponse services = 10;
+        magpie.apps.AppsIconResponse app_icons = 3;
+        magpie.cpu.CpuResponse cpu = 4;
+        magpie.disks.DisksResponse disks = 5;
+        magpie.fan.FansResponse fans = 6;
+        magpie.gpus.GpusResponse gpus = 7;
+        magpie.memory.MemoryResponse memory = 8;
+        magpie.network.ConnectionsResponse connections = 9;
+        magpie.processes.ProcessesResponse processes = 10;
+        magpie.services.ServicesResponse services = 11;
         Error error = 32;
     }
 }

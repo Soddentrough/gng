@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::num::NonZero;
 use std::path::PathBuf;
 
-use freedesktop_icons::lookup;
+use freedesktop_icons::{default_theme_gtk, lookup};
 
 use magpie_platform::apps::{App, Icon, IconKind};
 use magpie_platform::processes::Process;
@@ -56,6 +56,8 @@ impl app_rummage::Process for ProcessNewType {
 
 pub struct AppCache {
     apps: Vec<App>,
+    cached_icons: HashMap<String, Icon>,
+    unresolved_icons: HashMap<String, String>,
 }
 
 impl magpie_platform::apps::AppCache for AppCache {
@@ -63,7 +65,11 @@ impl magpie_platform::apps::AppCache for AppCache {
     where
         Self: Sized,
     {
-        Self { apps: Vec::new() }
+        Self {
+            apps: Vec::new(),
+            cached_icons: HashMap::new(),
+            unresolved_icons: HashMap::new(),
+        }
     }
 
     fn refresh(&mut self, processes: &Mutex<HashMap<u32, Process>>) {
@@ -79,70 +85,29 @@ impl magpie_platform::apps::AppCache for AppCache {
             .values()
             .map(|p| ProcessNewType(p.clone()))
             .collect::<Vec<_>>();
-        self.apps = app_rummage::running_apps(&installed_apps, &processes)
+
+        let mut running_apps = app_rummage::running_apps(&installed_apps, &processes);
+
+        for (running_app, _) in &running_apps {
+            let Some(icon) = running_app.icon.as_ref() else {
+                self.cached_icons
+                    .insert(running_app.id.to_string(), Icon { icon: None });
+                continue;
+            };
+
+            if !self.cached_icons.contains_key(running_app.id.as_ref())
+                && !self.unresolved_icons.contains_key(running_app.id.as_ref())
+            {
+                self.unresolved_icons
+                    .insert(running_app.id.to_string(), icon.to_string());
+            }
+        }
+
+        self.apps = running_apps
             .drain(..)
             .map(|(app, mut pids)| App {
                 id: app.id.as_ref().to_string(),
                 name: app.name.as_ref().to_string(),
-                icon: app.icon.as_ref().map(|icon| {
-                    let icon = icon.as_ref();
-                    // We can't access `/snap` when packaged as a Snap, we can go through the hostfs though.
-                    // So update the icon path to reflect this change.
-                    let icon = if crate::is_snap() && icon.starts_with("/snap") {
-                        format!("{}{}", "/var/lib/snapd/hostfs", icon)
-                    } else {
-                        icon.to_string()
-                    };
-
-                    if std::fs::exists(&icon).unwrap_or(false) {
-                        match std::fs::read(&icon) {
-                            Ok(bytes) => Icon {
-                                icon: Some(IconKind::Data(bytes)),
-                            },
-                            Err(e) => {
-                                log::debug!(
-                                    "Failed to read {} for app {}: {}",
-                                    icon,
-                                    app.id.as_ref().to_string(),
-                                    e
-                                );
-                                Icon {
-                                    icon: Some(IconKind::Id(icon)),
-                                }
-                            }
-                        }
-                    } else {
-                        let svgfile = lookup(&icon)
-                            .force_svg()
-                            .with_cache()
-                            .find()
-                            .map(|path| std::fs::read(path).ok())
-                            .flatten();
-
-                        if let Some(bytes) = svgfile {
-                            return Icon {
-                                icon: Some(IconKind::Data(bytes)),
-                            };
-                        }
-
-                        let pngfile = lookup(&icon)
-                            .with_cache()
-                            .with_size(48)
-                            .find()
-                            .map(|path| std::fs::read(path).ok())
-                            .flatten();
-
-                        if let Some(bytes) = pngfile {
-                            return Icon {
-                                icon: Some(IconKind::Data(bytes)),
-                            };
-                        }
-
-                        Icon {
-                            icon: Some(IconKind::Id(icon)),
-                        }
-                    }
-                }),
                 command: app
                     .exec
                     .as_ref()
@@ -156,9 +121,73 @@ impl magpie_platform::apps::AppCache for AppCache {
             "PERF: Refreshed process information in {:?}",
             start.elapsed()
         );
+
+        if !self.unresolved_icons.is_empty() {
+            self.refresh_icons();
+        }
+    }
+
+    fn refresh_icons(&mut self) {
+        let start = std::time::Instant::now();
+
+        for (appid, icon) in self.unresolved_icons.drain() {
+            // We can't access `/snap` when packaged as a Snap, we can go through the hostfs though.
+            // So update the icon path to reflect this change.
+            let icon = if crate::is_snap() && icon.starts_with("/snap") {
+                format!("{}{}", "/var/lib/snapd/hostfs", icon)
+            } else {
+                icon.to_string()
+            };
+
+            let resolved_icon = if std::fs::exists(&icon).unwrap_or(false) {
+                match std::fs::read(&icon) {
+                    Ok(bytes) => Icon {
+                        icon: Some(IconKind::Data(bytes)),
+                    },
+                    Err(e) => {
+                        log::warn!("Failed to read icon {icon} for {appid} ({e})");
+                        Icon {
+                            icon: Some(IconKind::Id(icon)),
+                        }
+                    }
+                }
+            } else {
+                let svgpath = lookup(&icon)
+                    .force_svg()
+                    .with_cache()
+                    .with_size(64)
+                    .with_theme(&default_theme_gtk().unwrap_or("hicolor".to_string()))
+                    .find();
+
+                let svgfile = svgpath
+                    .clone()
+                    .map(|path| std::fs::read(path).ok())
+                    .flatten();
+
+                if let Some(bytes) = svgfile {
+                    log::debug!("Using {:?} for {} ", svgpath, appid);
+
+                    Icon {
+                        icon: Some(IconKind::Data(bytes)),
+                    }
+                } else {
+                    Icon {
+                        icon: Some(IconKind::Id(icon)),
+                    }
+                }
+            };
+
+            self.cached_icons.insert(appid.to_string(), resolved_icon);
+        }
+
+        log::debug!("App Icon cache refreshed in {:?}", start.elapsed());
     }
 
     fn cached_entries(&self) -> &[App] {
         &self.apps
+    }
+
+    fn cached_icons(&self) -> HashMap<String, Icon> {
+        self.cached_icons.clone()
     }
 }

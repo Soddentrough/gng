@@ -21,7 +21,7 @@
 use std::num::NonZeroU32;
 
 use crate::about::AboutRequest;
-use crate::apps::AppsRequest;
+use crate::apps::{AppsIconRequest, AppsRequest};
 use crate::cpu::CpuRequest;
 use crate::disks;
 use crate::disks::{disks_request, DisksRequest};
@@ -51,6 +51,12 @@ pub fn req_get_about() -> Request {
 pub fn req_get_apps() -> Request {
     Request {
         body: Some(Body::GetApps(AppsRequest {})),
+    }
+}
+
+pub fn req_get_app_icons(app_ids: Vec<String>) -> Request {
+    Request {
+        body: Some(Body::GetAppsIcons(AppsIconRequest { app_ids })),
     }
 }
 

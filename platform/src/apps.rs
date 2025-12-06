@@ -36,12 +36,20 @@ pub type AppsRequest = types::apps::AppsRequest;
 pub type AppsResponse = types::apps::AppsResponse;
 pub type AppsResponseError = types::apps::AppsResponseError;
 
+pub type AppsIconResponseValue = types::apps::apps_icon_response::AppsIconResponseValue;
+pub type AppIconResponseKind = types::apps::apps_icon_response::Response;
+pub type AppsIconRequest = types::apps::AppsIconRequest;
+pub type AppsIconResponse = types::apps::AppsIconResponse;
+pub type AppsIconResponseError = types::apps::AppsIconResponseError;
+
 pub trait AppCache {
     fn new() -> Self
     where
         Self: Sized;
     fn refresh(&mut self, processes: &Mutex<HashMap<u32, Process>>);
+    fn refresh_icons(&mut self);
     fn cached_entries(&self) -> &[App];
+    fn cached_icons(&self) -> HashMap<String, Icon>;
 }
 
 pub struct AppsHandler<AC>
@@ -50,6 +58,7 @@ where
 {
     pub(crate) apps: Mutex<AC>,
     pub(crate) local_cache: Mutex<Vec<App>>,
+    pub(crate) local_icons_cache: Mutex<HashMap<String, Icon>>,
     refreshing: AtomicBool,
 }
 
@@ -61,6 +70,7 @@ where
         Self {
             apps: Mutex::new(AC::new()),
             local_cache: Mutex::new(Vec::new()),
+            local_icons_cache: Mutex::new(HashMap::new()),
             refreshing: AtomicBool::new(false),
         }
     }
@@ -69,6 +79,7 @@ where
         let mut apps = self.apps.lock();
         apps.refresh(processes);
         *self.local_cache.lock() = apps.cached_entries().to_vec();
+        *self.local_icons_cache.lock() = apps.cached_icons();
     }
 
     pub fn refresh_async(

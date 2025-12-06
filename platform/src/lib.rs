@@ -28,7 +28,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 pub use types::IntoEnumIterator;
 
 use about::{About, AboutCache, AboutHandler};
-use apps::{App, AppCache, AppsHandler};
+use apps::{App, AppCache, AppsHandler, Icon};
 use cpu::{Cpu, CpuCache, CpuHandler};
 use disks::{DiskSmartData, DisksCache, DisksHandler, DisksManager, DisksResponseErrorEjectFailed};
 use fan::{FanCache, FanHandler};
@@ -219,6 +219,10 @@ where
 
     pub fn apps(&self) -> Vec<App> {
         self.apps.local_cache.lock().clone()
+    }
+
+    pub fn app_icons(&self) -> HashMap<String, Icon> {
+        self.apps.local_icons_cache.lock().clone()
     }
 
     pub fn cpu(&self) -> Cpu {
