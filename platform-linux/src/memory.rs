@@ -20,7 +20,41 @@
 
 use std::process::Command;
 
+use glob::glob;
 use magpie_platform::memory::{Memory, MemoryDevice};
+
+/// Read zram compression statistics from /sys/block/zram*/mm_stat
+/// Aggregates stats across all zram devices
+fn read_zram_stats(memory: &mut Memory) {
+    // Reset zram values (default to 0 if no zram devices found)
+    memory.zram_orig_size = 0;
+    memory.zram_compr_size = 0;
+    memory.zram_mem_used = 0;
+
+    let Ok(paths) = glob("/sys/block/zram*/mm_stat") else {
+        return;
+    };
+
+    for path in paths.filter_map(Result::ok) {
+        let Ok(mm_stat) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+
+        // mm_stat format: orig_data_size compr_data_size mem_used_total mem_limit max_used_memory ...
+        let parts: Vec<&str> = mm_stat.split_whitespace().collect();
+        if parts.len() >= 3 {
+            if let (Ok(orig), Ok(compr), Ok(mem_used)) = (
+                parts[0].parse::<u64>(),
+                parts[1].parse::<u64>(),
+                parts[2].parse::<u64>(),
+            ) {
+                memory.zram_orig_size += orig;
+                memory.zram_compr_size += compr;
+                memory.zram_mem_used += mem_used;
+            }
+        }
+    }
+}
 
 pub struct MemoryCache {
     memory: Memory,
@@ -63,8 +97,9 @@ fn refresh_memory(memory: &mut Memory) {
             "Mlocked:" => memory.m_locked = value,
             "SwapTotal:" => memory.swap_total = value,
             "SwapFree:" => memory.swap_free = value,
-            "ZSwap:" => memory.zswap = value,
-            "ZSwapTotal:" => memory.zswapped = value,
+            // Support both old (ZSwap/ZSwapTotal) and new (Zswap/Zswapped) field names for kernel compatibility
+            "Zswap:" | "ZSwap:" => memory.zswap = value,
+            "Zswapped:" | "ZSwapTotal:" => memory.zswapped = value,
             "Dirty:" => memory.dirty = value,
             "Writeback:" => memory.writeback = value,
             "AnonPages:" => memory.anon_pages = value,
@@ -106,6 +141,9 @@ fn refresh_memory(memory: &mut Memory) {
             _ => (),
         }
     }
+
+    // Read zram compression statistics
+    read_zram_stats(memory);
 }
 
 pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) -> u64 {
