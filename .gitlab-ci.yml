@@ -4,6 +4,11 @@ stages:
   - build
 
 .shared:
+  checkout_submodule:
+    - apt-get install -y git
+    - sed -i 's/= ..\/app-detection.git/= https:\/\/gitlab.com\/mission-center-devs\/app-detection.git/g' .gitmodules
+    - git submodule update --init --recursive
+
   setup_apt:
     - rm -rf /etc/apt/sources.list.d
     - echo 'deb http://archive.ubuntu.com/ubuntu questing main restricted universe multiverse' > /etc/apt/sources.list
@@ -33,6 +38,7 @@ check-fmt:
   before_script:
     - !reference [ ".shared", "setup_apt" ]
     - !reference [ ".shared", "install_deps" ]
+    - !reference [ ".shared", "checkout_submodule" ]
   script:
     - ./support/check-cargo-fmt.sh
   rules:
@@ -43,6 +49,7 @@ build-job-x86:
   before_script:
     - !reference [ ".shared", "setup_apt" ]
     - !reference [ ".shared", "install_deps" ]
+    - !reference [ ".shared", "checkout_submodule" ]
   script:
     - meson setup _build -Dbuildtype=release -Dskip-codegen=true
     - ninja -C _build
@@ -56,6 +63,7 @@ build-job-arm:
   before_script:
     - !reference [ ".shared", "setup_apt_ports" ]
     - !reference [ ".shared", "install_deps" ]
+    - !reference [ ".shared", "checkout_submodule" ]
   script:
     - meson setup _build -Dbuildtype=release -Dskip-codegen=true
     - ninja -C _build
