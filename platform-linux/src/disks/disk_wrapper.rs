@@ -10,14 +10,13 @@ use udisks2::partition::PartitionProxy;
 use udisks2::partitiontable::PartitionTableProxy;
 use udisks2::{Client, Object};
 use zbus::proxy::PropertyStream;
-use zbus::zvariant;
 use zbus::zvariant::OwnedObjectPath;
 
 use magpie_platform::disks::Disk;
 
 use crate::disks::stats::Stats;
 use crate::disks::util;
-use crate::util::{read_i64, read_u64};
+use crate::util::{read_i64, read_u64, stream_has_contents};
 
 /// Just contains all the PropertyStream's to declutter the DiskWrapper struct
 #[derive(Default)]
@@ -641,30 +640,5 @@ impl DiskWrapper {
             ejectable
         )
         .unwrap_or(false)
-    }
-}
-
-async fn stream_has_contents<T>(
-    stream: &mut PropertyStream<'_, T>,
-) -> Option<Result<T, zbus::Error>>
-where
-    T: TryFrom<zvariant::OwnedValue>,
-    T::Error: Into<zbus::Error>,
-    T: Unpin,
-{
-    use futures::stream::Stream;
-    use std::task::{Context, Poll};
-
-    // Create a dummy context for polling
-    let mut stream = std::pin::pin!(stream);
-
-    // Poll the stream for a next value without blocking
-    match stream
-        .as_mut()
-        .poll_next(&mut Context::from_waker(&futures::task::noop_waker()))
-    {
-        Poll::Ready(Some(str)) => Some(str.get().await),
-        Poll::Ready(None) => None, // Stream ended without values
-        Poll::Pending => None,     // No immediate value available
     }
 }

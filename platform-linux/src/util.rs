@@ -24,6 +24,9 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use zbus::proxy::PropertyStream;
+use zbus::zvariant;
+
 use libc::{c_longlong, c_ulonglong};
 
 #[macro_export]
@@ -236,6 +239,31 @@ pub fn read_u64<'a>(path: impl Into<&'a str>, what: &str) -> Option<u64> {
     }
 
     Some(result)
+}
+
+pub async fn stream_has_contents<T>(
+    stream: &mut PropertyStream<'_, T>,
+) -> Option<Result<T, zbus::Error>>
+where
+    T: TryFrom<zvariant::OwnedValue>,
+    T::Error: Into<zbus::Error>,
+    T: Unpin,
+{
+    use futures::stream::Stream;
+    use std::task::{Context, Poll};
+
+    // Create a dummy context for polling
+    let mut stream = std::pin::pin!(stream);
+
+    // Poll the stream for a next value without blocking
+    match stream
+        .as_mut()
+        .poll_next(&mut Context::from_waker(&futures::task::noop_waker()))
+    {
+        Poll::Ready(Some(str)) => Some(str.get().await),
+        Poll::Ready(None) => None, // Stream ended without values
+        Poll::Pending => None,     // No immediate value available
+    }
 }
 
 pub fn sys_hz() -> usize {

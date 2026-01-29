@@ -23,6 +23,7 @@ pub use strum::IntoEnumIterator;
 
 pub mod about;
 pub mod apps;
+pub mod battery;
 pub mod common;
 pub mod cpu;
 pub mod disks;

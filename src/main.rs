@@ -36,6 +36,7 @@ use magpie_platform_linux::DataCacheTypes;
 
 mod about;
 mod apps;
+mod battery;
 mod cpu;
 mod disks;
 mod fan;
@@ -104,6 +105,7 @@ fn handle_request(request_data: &[u8], socket: nng::nng_socket) {
             RequestBody::GetAbout(_) => about::handle_request(),
             RequestBody::GetApps(_) => apps::handle_request(),
             RequestBody::GetAppsIcons(req) => apps::handle_icons_request(req.app_ids),
+            RequestBody::GetBattery(_) => battery::handle_request(),
             RequestBody::GetCpu(_) => cpu::handle_request(),
             RequestBody::GetDisks(req) => disks::handle_request(req.request),
             RequestBody::GetFans(_) => fan::handle_request(),
@@ -411,6 +413,10 @@ fn main() -> magpie_platform::Result<()> {
         std::thread::scope(|s| {
             s.spawn(|| {
                 data_cache.refresh_processes();
+            });
+
+            s.spawn(|| {
+                data_cache.refresh_batteries();
             });
 
             s.spawn(|| {

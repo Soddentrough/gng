@@ -29,6 +29,7 @@ pub use types::IntoEnumIterator;
 
 use about::{About, AboutCache, AboutHandler};
 use apps::{App, AppCache, AppsHandler, Icon};
+use battery::{Battery, BatteryCache, BatteryHandler};
 use cpu::{Cpu, CpuCache, CpuHandler};
 use disks::{DiskSmartData, DisksCache, DisksHandler, DisksManager, DisksResponseErrorEjectFailed};
 use fan::{FanCache, FanHandler};
@@ -40,6 +41,7 @@ use services::{Service, ServiceCache, ServiceManager, ServicesHandler};
 
 pub mod about;
 pub mod apps;
+pub mod battery;
 pub mod cpu;
 pub mod disks;
 pub mod fan;
@@ -53,6 +55,7 @@ pub mod services;
 pub trait DataCacheTypes {
     type AboutCache: AboutCache + Send;
     type AppCache: AppCache + Send;
+    type BatteryCache: BatteryCache + Send;
     type CpuCache: CpuCache + Send;
     type DisksCache: DisksCache + Send;
     type DisksManager: DisksManager + Send + Sync;
@@ -72,6 +75,7 @@ where
 {
     about: AboutHandler<CT::AboutCache>,
     apps: AppsHandler<CT::AppCache>,
+    batteries: BatteryHandler<CT::BatteryCache>,
     cpu: CpuHandler<CT::CpuCache>,
     disks: DisksHandler<CT::DisksCache, CT::DisksManager>,
     fans: FanHandler<CT::FanCache>,
@@ -92,6 +96,7 @@ where
         Self {
             about: AboutHandler::new(),
             apps: AppsHandler::new(),
+            batteries: BatteryHandler::new(),
             cpu: CpuHandler::new(),
             disks: DisksHandler::new(),
             fans: FanHandler::new(),
@@ -115,6 +120,7 @@ where
                 self.refresh_processes();
                 self.refresh_apps();
             });
+            s.spawn(|_| self.refresh_batteries());
             s.spawn(|_| self.refresh_cpu());
             s.spawn(|_| self.refresh_disks());
             s.spawn(|_| self.refresh_fans());
@@ -127,6 +133,7 @@ where
 
     pub fn refresh_async(&'static self) {
         self.refresh_apps_async();
+        self.refresh_batteries_async();
         self.refresh_cpu_async();
         self.refresh_disks_async();
         self.refresh_fans_async();
@@ -150,6 +157,14 @@ where
     pub fn refresh_apps_async(&'static self) {
         self.apps
             .refresh_async(&self.thread_pool, &self.processes.local_cache)
+    }
+
+    pub fn refresh_batteries(&'static self) {
+        self.batteries.refresh();
+    }
+
+    pub fn refresh_batteries_async(&'static self) {
+        self.batteries.refresh_async(&self.thread_pool);
     }
 
     pub fn refresh_cpu(&'static self) {
@@ -223,6 +238,10 @@ where
 
     pub fn app_icons(&self) -> HashMap<String, Icon> {
         self.apps.local_icons_cache.lock().clone()
+    }
+
+    pub fn batteries(&self) -> Vec<Battery> {
+        self.batteries.local_cache.lock().clone()
     }
 
     pub fn cpu(&self) -> Cpu {
