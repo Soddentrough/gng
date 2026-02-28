@@ -22,6 +22,7 @@ vt100 = "0.16"
 virtual-terminal = "0.1"
 futures = "0.3" # used to poll dbus streams (disk impl)
 freedesktop-icons = "0.4.0"
+which = "8.0.0"
 
 [dependencies.ahash]
 version = "0.8"

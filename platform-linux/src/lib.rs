@@ -32,6 +32,8 @@ mod memory;
 mod network;
 mod processes;
 mod services;
+
+pub mod setup_script;
 mod util;
 
 pub struct DataCacheTypes;

@@ -12,6 +12,7 @@ fn main() {
                 &[
                     "src/about.proto",
                     "src/apps.proto",
+                    "src/battery.proto",
                     "src/common.proto",
                     "src/cpu.proto",
                     "src/gpus.proto",
@@ -20,6 +21,7 @@ fn main() {
                     "src/network.proto",
                     "src/processes.proto",
                     "src/services.proto",
+                    "src/setup_script.proto",
                 ],
                 &["src/"],
             )

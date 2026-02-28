@@ -51,6 +51,7 @@ pub mod memory;
 pub mod network;
 pub mod processes;
 pub mod services;
+pub mod setup_script;
 
 pub trait DataCacheTypes {
     type AboutCache: AboutCache + Send;
