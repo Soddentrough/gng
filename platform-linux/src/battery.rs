@@ -34,22 +34,26 @@ use futures::stream::Stream;
 use zbus::proxy::PropertyStream;
 use zbus::zvariant::ObjectPath;
 
-use upower_dbus::{BatteryType, DeviceAddedStream, DeviceProxy, UPowerProxy};
+use upower_dbus::{BatteryType, DeviceAddedStream, DeviceProxy, DeviceRemovedStream, UPowerProxy};
 
 const BAT_BASE_DIR: &str = "/sys/class/power_supply/";
 
 struct UPowerData {
     device: DeviceProxy<'static>,
     stream: PropertyStream<'static, f64>,
+    objpath: ObjectPath<'static>,
 }
 
 pub struct BatteryCache {
     batteries: Vec<Battery>,
+
     upower: Option<UPowerProxy<'static>>,
     devices: HashMap<String, (Option<UPowerData>, bool)>,
+
     denylist: HashSet<String>,
+
     last_full_update: Instant,
-    devices_stream: Option<DeviceAddedStream>,
+    devices_stream: Option<(DeviceAddedStream, DeviceRemovedStream)>,
 }
 
 fn read_from_sysfs(name: &str, appendix: &str) -> Option<String> {
@@ -541,16 +545,7 @@ impl BatteryCache {
         match upower.enumerate_devices().await {
             Ok(devices_upower) => {
                 for device in devices_upower {
-                    let Some(system_bus) = system_bus() else {
-                        log::error!("Could not get system bus for UPower Device");
-                        continue;
-                    };
-                    match DeviceProxy::new(system_bus, device).await {
-                        Ok(device) => self.add_battery_upower(device).await,
-                        Err(e) => {
-                            log::warn!("Could not get device for UPower Device: {e}")
-                        }
-                    }
+                    self.add_battery_upower(device.into()).await;
                 }
             }
             Err(e) => {
@@ -559,7 +554,19 @@ impl BatteryCache {
         }
     }
 
-    async fn add_battery_upower(&mut self, device: DeviceProxy<'static>) {
+    async fn add_battery_upower(&mut self, objpath: ObjectPath<'static>) {
+        let Some(system_bus) = system_bus() else {
+            log::error!("Could not get system bus for UPower Device");
+            return;
+        };
+        let device = match DeviceProxy::new(system_bus, &objpath).await {
+            Ok(device) => device,
+            Err(e) => {
+                log::warn!("Could not get device for UPower Device: {e}");
+                return;
+            }
+        };
+
         let Some(name) = device.native_path().await.ok() else {
             return;
         };
@@ -570,7 +577,11 @@ impl BatteryCache {
         let sysfs_exists = Path::new(format!("{}{}", BAT_BASE_DIR, &name).as_str()).exists();
 
         let stream = device.receive_percentage_changed().await;
-        let mut device = Some(UPowerData { device, stream });
+        let mut device = Some(UPowerData {
+            device,
+            stream,
+            objpath,
+        });
 
         if let Some(battery) = new_battery(name.clone(), &mut device, sysfs_exists).await {
             self.devices.insert(name, (device, sysfs_exists));
@@ -595,7 +606,14 @@ impl magpie_platform::battery::BatteryCache for BatteryCache {
             sync!(rt, async {
                 let upower = UPowerProxy::new(connection).await.ok();
                 let devices_stream = if let Some(ref upower) = upower {
-                    upower.receive_device_added().await.ok()
+                    if let (Ok(add), Ok(rm)) = (
+                        upower.receive_device_added().await,
+                        upower.receive_device_removed().await,
+                    ) {
+                        Some((add, rm))
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 };
@@ -629,19 +647,27 @@ impl magpie_platform::battery::BatteryCache for BatteryCache {
     fn refresh(&mut self) {
         let rt = async_runtime();
         let update_full = {
-            let mut out = NewDev::None;
-            if let Some(stream_add) = self.devices_stream.as_mut() {
+            let mut out = DevChange::None;
+            if let Some((stream_add, stream_remove)) = self.devices_stream.as_mut() {
                 sync!(rt, async {
                     let mut stream_add = std::pin::pin!(stream_add);
+                    let mut stream_remove = std::pin::pin!(stream_remove);
 
                     if let Poll::Ready(Some(r)) = stream_add
                         .as_mut()
                         .poll_next(&mut Context::from_waker(&futures::task::noop_waker()))
                     {
-                        out = if let Ok(deviceadded) = r.args() {
-                            NewDev::UPower(deviceadded.device.into_owned())
-                        } else {
-                            NewDev::Sysfs
+                        if let Ok(deviceadded) = r.args() {
+                            out = DevChange::UPowerAdd(deviceadded.device.into_owned())
+                        }
+                    }
+
+                    if let Poll::Ready(Some(r)) = stream_remove
+                        .as_mut()
+                        .poll_next(&mut Context::from_waker(&futures::task::noop_waker()))
+                    {
+                        if let Ok(deviceremoved) = r.args() {
+                            out = DevChange::UPowerRemove(deviceremoved.device.into_owned())
                         }
                     }
                 })
@@ -651,24 +677,28 @@ impl magpie_platform::battery::BatteryCache for BatteryCache {
                     .as_secs()
                     >= 30
                 {
-                    out = NewDev::Sysfs
+                    out = DevChange::Sysfs
                 }
             }
             out
         };
         match update_full {
-            NewDev::None => (),
-            NewDev::Sysfs => sync!(rt, async {
+            DevChange::None => (),
+            DevChange::Sysfs => sync!(rt, async {
                 self.update_batteries().await;
                 self.last_full_update = Instant::now();
             }),
-            NewDev::UPower(dev) => sync!(rt, async {
-                if let Some(system_bus) = system_bus() {
-                    log::error!("Could not get system bus for UPower Device");
-                    if let Ok(device) = DeviceProxy::new(system_bus, dev).await {
-                        self.add_battery_upower(device).await
+            DevChange::UPowerAdd(dev) => sync!(rt, async { self.add_battery_upower(dev).await }),
+            DevChange::UPowerRemove(dev) => sync!(rt, async {
+                self.devices.retain(|name, upowerstuff| {
+                    if let Some(upowerstuff) = &upowerstuff.0 {
+                        if upowerstuff.objpath == dev {
+                            self.batteries.retain(|b| &b.name != name);
+                            return false;
+                        }
                     }
-                };
+                    true
+                })
             }),
         }
         self.batteries.retain_mut(|battery: &mut Battery| {
@@ -689,10 +719,11 @@ impl magpie_platform::battery::BatteryCache for BatteryCache {
     }
 }
 
-enum NewDev<'a> {
+enum DevChange<'a> {
     None,
     Sysfs,
-    UPower(ObjectPath<'a>),
+    UPowerAdd(ObjectPath<'a>),
+    UPowerRemove(ObjectPath<'a>),
 }
 
 #[cfg(test)]
