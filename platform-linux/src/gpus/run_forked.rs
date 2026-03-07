@@ -62,16 +62,16 @@ where
 
             waitpid(child, None)?;
 
-            let res: (Result<T, String>, usize) =
-                bincode::serde::decode_from_slice(&data_buf, bincode::config::standard())?;
-            res.0.map_err(|err| anyhow!(err))
+            bitcode::deserialize::<Result<T, String>>(&data_buf)
+                .map_err(|err| anyhow!(err))
+                .and_then(|res| res.map_err(|err| anyhow!(err)))
         }
         ForkResult::Child => {
             let response = f();
             log::debug!("Sending response to parent: {response:?}");
 
             let send_result = (|| {
-                let data = bincode::serde::encode_to_vec(&response, bincode::config::standard())?;
+                let data = bitcode::serialize(&response)?;
                 tx.write_all(&data.len().to_ne_bytes())?;
                 tx.write_all(&data)?;
                 Ok::<_, anyhow::Error>(())
