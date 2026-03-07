@@ -41,6 +41,7 @@ mod io;
 mod linux_process;
 mod manager;
 mod raw_stats;
+mod smaps_rollup;
 mod stat;
 mod statm;
 
@@ -464,6 +465,28 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 })
                 .unwrap_or([0; 7]);
 
+            let smaps = smaps_rollup::open(pid).and_then(|mut smaps_file| {
+                read_buffer.clear();
+                match smaps_file.read_to_string(&mut read_buffer) {
+                    Ok(rb) if rb > 0 => Some(smaps_rollup::parse(&read_buffer)),
+                    Ok(_) => {
+                        log::debug!(
+                            "Failed to read `smaps_rollup` information for process {}",
+                            pid
+                        );
+                        None
+                    }
+                    Err(e) => {
+                        log::debug!(
+                            "Failed to read `smaps_rollup` information for process {}: {}",
+                            pid,
+                            e
+                        );
+                        None
+                    }
+                }
+            });
+
             let cgroup = cgroup::open(pid).and_then(|mut cgroup_file| {
                 read_buffer.clear();
                 match cgroup_file.read_to_string(&mut read_buffer) {
@@ -516,6 +539,7 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 statm::resident(&statm_parsed) * crate::sys_page_size() as u64;
             process.usage_stats.shared_memory_usage =
                 statm::shared(&statm_parsed) * crate::sys_page_size() as u64;
+            process.usage_stats.proportional_memory_usage = smaps.map(|s| s.pss);
             process.task_count = task_count;
             stats.raw_stats.user_jiffies = utime;
             stats.raw_stats.kernel_jiffies = stime;
