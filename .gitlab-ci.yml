@@ -51,7 +51,7 @@ build-job-x86:
     - !reference [ ".shared", "install_deps" ]
     - !reference [ ".shared", "checkout_submodule" ]
   script:
-    - meson setup _build -Dbuildtype=release -Dskip-codegen=true
+    - meson setup _build -Dbuildtype=release
     - ninja -C _build
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
@@ -65,7 +65,7 @@ build-job-arm:
     - !reference [ ".shared", "install_deps" ]
     - !reference [ ".shared", "checkout_submodule" ]
   script:
-    - meson setup _build -Dbuildtype=release -Dskip-codegen=true
+    - meson setup _build -Dbuildtype=release
     - ninja -C _build
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
