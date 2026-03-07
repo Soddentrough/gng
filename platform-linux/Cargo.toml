@@ -50,7 +50,7 @@ features = ["drm-support"]
 path = "../platform"
 
 [dependencies.nix]
-version = "0.30"
+version = "0.31"
 features = ["process", "feature"]
 
 [dependencies.phf]
@@ -59,7 +59,7 @@ default-features = false
 features = ["macros"]
 
 [dependencies.rusqlite]
-version = "0.37"
+version = "0.38"
 features = ["bundled"]
 
 [dependencies.serde]
@@ -71,7 +71,7 @@ default-features = false
 features = ["rt", "macros"]
 
 [dependencies.zbus]
-version = "5.11"
+version = "5.14"
 default-features = false
 features = ["tokio"]
 
@@ -82,12 +82,12 @@ rev = "87c3c35666b926a24a1e8045fd70be2db1145e34"
 [build-dependencies]
 cargo-util = { version = "0.2" }
 cc = { version = "1.2" }
-flate2 = { version = "1.0" }
+flate2 = { version = "1.1" }
 pkg-config = { version = "0.3" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }
 tar = { version = "0.4" }
-ureq = { version = "3.0" }
+ureq = { version = "3.2" }
 
 [dev-dependencies]
 test-log = "0.2"
