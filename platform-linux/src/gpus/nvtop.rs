@@ -123,6 +123,7 @@ pub enum GpuInfoDynamicInfoValid {
     GpuTempValid,
     PowerDrawValid,
     PowerDrawMaxValid,
+    EffectiveLoadRateValid,
     MultiInstanceModeValid,
     DynamicInfoCount,
 }
@@ -138,6 +139,7 @@ pub struct GpuInfoDynamicInfo {
     pub mem_clock_speed_max: u32,
     pub gpu_util_rate: u32,
     pub mem_util_rate: u32,
+    pub effective_load_rate: u32,
     pub encoder_rate: u32,
     pub decoder_rate: u32,
     pub total_memory: u64,

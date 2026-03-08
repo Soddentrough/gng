@@ -1,11 +1,12 @@
 {
   "package-name": "nvtop",
-  "directory": "nvtop-339ee0b10a64ec51f43d27357b0068a40f16e9e4",
-  "source-url": "https://github.com/Syllo/nvtop/archive/339ee0b10a64ec51f43d27357b0068a40f16e9e4.tar.gz",
-  "source-hash": "334e9909290171676785816c986a288b4913b10441e0744bfabfbca319bd3e55",
+  "directory": "nvtop-76890233d759199f50ad3bdb57a0c0988e96fc44",
+  "source-url": "https://github.com/Syllo/nvtop/archive/76890233d759199f50ad3bdb57a0c0988e96fc44.tar.gz",
+  "source-hash": "4391c5c9eecd09ed00a2c9f5fe6f36419acf52d0084d6e98213d36d657206a45",
   "patches": [
     "patches/nvtop-amdgpu-h.patch",
     "patches/nvtop-amdgpu_drm-h.patch",
+    "patches/nvtop-dont-add-gtt-amd-integrated.patch",
     "patches/nvtop-constructors.patch",
     "patches/nvtop-dont-require-ncurses.patch",
     "patches/nvtop-i915-drm-query.patch",
