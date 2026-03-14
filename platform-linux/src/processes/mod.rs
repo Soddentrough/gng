@@ -535,11 +535,11 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
             process.parent = stat::parent_pid(&stat_parsed);
             process.usage_stats.gpu_usage = 0.;
             process.usage_stats.gpu_memory_usage = 0;
-            process.usage_stats.memory_usage =
-                statm::resident(&statm_parsed) * crate::sys_page_size() as u64;
+            process.usage_stats.memory_usage = smaps
+                .and_then(|s| Some(s.pss))
+                .unwrap_or(statm::resident(&statm_parsed) * crate::sys_page_size() as u64);
             process.usage_stats.shared_memory_usage =
                 statm::shared(&statm_parsed) * crate::sys_page_size() as u64;
-            process.usage_stats.proportional_memory_usage = smaps.map(|s| s.pss);
             process.task_count = task_count;
             stats.raw_stats.user_jiffies = utime;
             stats.raw_stats.kernel_jiffies = stime;

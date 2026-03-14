@@ -31,14 +31,6 @@ impl ProcessUsageStats {
         self.network_usage += other.network_usage;
         self.gpu_usage += other.gpu_usage;
         self.gpu_memory_usage += other.gpu_memory_usage;
-        match (
-            self.proportional_memory_usage,
-            other.proportional_memory_usage,
-        ) {
-            (Some(a), Some(b)) => self.proportional_memory_usage = Some(a + b),
-            (None, Some(b)) => self.proportional_memory_usage = Some(b),
-            _ => {}
-        }
     }
 }
 
