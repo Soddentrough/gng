@@ -24,10 +24,10 @@ use arrayvec::ArrayString;
 
 use super::MAX_U32_LEN;
 
-/// Parsed fields from `/proc/[pid]/smaps_rollup`.
+#[derive(Default)]
 pub struct SmapsRollup {
-    /// Proportional Set Size in bytes.
-    pub pss: u64,
+    pub pss_kb: u64,
+    pub swap_pss: u64,
 }
 
 pub fn open(pid: u32) -> Option<std::fs::File> {
@@ -51,31 +51,28 @@ pub fn open(pid: u32) -> Option<std::fs::File> {
     Some(file)
 }
 
-/// Parse the contents of `/proc/[pid]/smaps_rollup`.
-///
-/// Extracts the `Pss` value from lines like:
-/// ```text
-/// Pss:                 181 kB
-/// ```
-///
-/// The value is in kB and gets converted to bytes.
 pub fn parse(content: &str) -> SmapsRollup {
-    let mut pss: u64 = 0;
+    let mut out = SmapsRollup::default();
 
     for line in content.lines() {
         if let Some(rest) = line.strip_prefix("Pss:") {
-            pss = parse_kb_value(rest);
+            out.pss_kb = parse_kb_value(rest);
+        } else if let Some(rest) = line.strip_prefix("SwapPss:") {
+            out.swap_pss = parse_kb_value(rest);
+            // should be last line in file
             break;
         }
     }
 
-    SmapsRollup { pss: pss * 1024 }
+    out
 }
 
-/// Parse a value like `"   181 kB"` into `181u64`.
+// Parse a value like `"   181 kB"` into `181u64`.
+// and convert to KB
 fn parse_kb_value(s: &str) -> u64 {
     s.split_whitespace()
         .next()
         .and_then(|v| v.parse::<u64>().ok())
+        .map(|v| v * 1024)
         .unwrap_or(0)
 }

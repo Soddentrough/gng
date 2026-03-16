@@ -438,33 +438,6 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 .map(|p| p.as_os_str().to_string_lossy().to_string())
                 .unwrap_or("".to_owned());
 
-            let statm_parsed = statm::open(pid)
-                .map(|mut statm_file| {
-                    read_buffer.clear();
-                    match statm_file.read_to_string(&mut read_buffer) {
-                        Ok(rb) => {
-                            if rb == 0 {
-                                log::warn!(
-                                    "Failed to read 'statm' information for process {}",
-                                    pid
-                                );
-                                [0; 7]
-                            } else {
-                                statm::parse_statm_file(&read_buffer)
-                            }
-                        }
-                        Err(e) => {
-                            log::warn!(
-                                "Failed to read 'statm' information for process {}: {}",
-                                pid,
-                                e
-                            );
-                            [0; 7]
-                        }
-                    }
-                })
-                .unwrap_or([0; 7]);
-
             let smaps = smaps_rollup::open(pid).and_then(|mut smaps_file| {
                 read_buffer.clear();
                 match smaps_file.read_to_string(&mut read_buffer) {
@@ -486,6 +459,40 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                     }
                 }
             });
+
+            let (memory, swap) = if let Some(smaps) = smaps {
+                (smaps.pss_kb, smaps.swap_pss)
+            } else {
+                (
+                    statm::open(pid)
+                        .map(|mut statm_file| {
+                            read_buffer.clear();
+                            match statm_file.read_to_string(&mut read_buffer) {
+                                Ok(rb) => {
+                                    if rb == 0 {
+                                        log::warn!(
+                                            "Failed to read 'statm' information for process {}",
+                                            pid
+                                        );
+                                        0
+                                    } else {
+                                        statm::parse_statm_file(&read_buffer)
+                                    }
+                                }
+                                Err(e) => {
+                                    log::warn!(
+                                        "Failed to read 'statm' information for process {}: {}",
+                                        pid,
+                                        e
+                                    );
+                                    0
+                                }
+                            }
+                        })
+                        .unwrap_or(0),
+                    0,
+                )
+            };
 
             let cgroup = cgroup::open(pid).and_then(|mut cgroup_file| {
                 read_buffer.clear();
@@ -535,11 +542,8 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
             process.parent = stat::parent_pid(&stat_parsed);
             process.usage_stats.gpu_usage = 0.;
             process.usage_stats.gpu_memory_usage = 0;
-            process.usage_stats.memory_usage = smaps
-                .and_then(|s| Some(s.pss))
-                .unwrap_or(statm::resident(&statm_parsed) * crate::sys_page_size() as u64);
-            process.usage_stats.shared_memory_usage =
-                statm::shared(&statm_parsed) * crate::sys_page_size() as u64;
+            process.usage_stats.memory_usage = memory;
+            process.usage_stats.swap_usage = swap;
             process.task_count = task_count;
             stats.raw_stats.user_jiffies = utime;
             stats.raw_stats.kernel_jiffies = stime;

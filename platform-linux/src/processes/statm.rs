@@ -27,6 +27,7 @@ use super::MAX_U32_LEN;
 #[allow(dead_code)]
 const PROC_PID_STATM_VIRT: usize = 0;
 const PROC_PID_STATM_RES: usize = 1;
+#[allow(dead_code)]
 const PROC_PID_STATM_SHARED: usize = 2;
 
 pub fn open(pid: u32) -> Option<std::fs::File> {
@@ -46,7 +47,8 @@ pub fn open(pid: u32) -> Option<std::fs::File> {
     Some(statm_file)
 }
 
-pub fn parse_statm_file(statm_file_content: &str) -> [u64; 7] {
+// (pss, shared, swap)
+pub fn parse_statm_file(statm_file_content: &str) -> u64 {
     let mut output = [0u64; 7];
     let mut part_index = 0;
 
@@ -55,13 +57,5 @@ pub fn parse_statm_file(statm_file_content: &str) -> [u64; 7] {
         part_index += 1;
     }
 
-    output
-}
-
-pub fn resident(statm_parsed: &[u64; 7]) -> u64 {
-    statm_parsed[PROC_PID_STATM_RES]
-}
-
-pub fn shared(statm_parsed: &[u64; 7]) -> u64 {
-    statm_parsed[PROC_PID_STATM_SHARED]
+    output[PROC_PID_STATM_RES] * crate::sys_page_size() as u64
 }

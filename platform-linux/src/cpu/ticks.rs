@@ -60,9 +60,9 @@ impl Ticks {
                 _ => new_ticks.used += field.trim().parse::<u64>().unwrap_or_else(failure),
             }
         }
-        let used = new_ticks.used - self.used;
-        let kernel = new_ticks.kernel - self.kernel;
-        let idle = new_ticks.idle - self.idle;
+        let used = new_ticks.used.saturating_sub(self.used);
+        let kernel = new_ticks.kernel.saturating_sub(self.kernel);
+        let idle = new_ticks.idle.saturating_sub(self.idle);
         let total = (used + kernel + idle) as f32;
 
         let util = (used + kernel) as f32 / total;

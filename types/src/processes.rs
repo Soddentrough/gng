@@ -26,7 +26,7 @@ impl ProcessUsageStats {
     pub fn merge(&mut self, other: &Self) {
         self.cpu_usage += other.cpu_usage;
         self.memory_usage += other.memory_usage;
-        self.shared_memory_usage += other.shared_memory_usage;
+        self.swap_usage += other.swap_usage;
         self.disk_usage += other.disk_usage;
         self.network_usage += other.network_usage;
         self.gpu_usage += other.gpu_usage;
