@@ -1,6 +1,6 @@
 /* src/memory.rs
  *
- * Copyright 2025 Mission Center Developers
+ * Copyright 2026 Mission Center Developers
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,6 +18,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader};
 use std::process::Command;
 
 use glob::glob;
@@ -54,6 +56,77 @@ fn read_zram_stats(memory: &mut Memory) {
             }
         }
     }
+}
+
+fn update_zfs_arc_usage(memory: &mut Memory) {
+    const ARCSTATS_PATH: &str = "/proc/spl/kstat/zfs/arcstats";
+
+    const LABEL_C_MIN: &str = "c_min ";
+    const LABEL_SIZE: &str = "size ";
+
+    const EXPECTED_LABEL_COUNT: u8 = 2;
+
+    fn read_value_from_line(line: &str) -> Option<u64> {
+        line.rsplit(' ').next().and_then(|v| {
+            v.trim()
+                .parse()
+                .inspect_err(|err| {
+                    log::warn!(
+                        "Failed to parse value from '{line}': {err}. Using a default value."
+                    );
+                })
+                .ok()
+        })
+    }
+
+    let mut arcstats_reader = match OpenOptions::new().read(true).open(ARCSTATS_PATH) {
+        Ok(f) => BufReader::new(f),
+        Err(err) => {
+            log::info!("Failed to open `{ARCSTATS_PATH}`: {err}");
+            return;
+        }
+    };
+
+    let mut mem_used = 0u64;
+    let mut mem_min = 0u64;
+
+    let mut line = String::with_capacity(64);
+    let mut labels_found = 0u8;
+    loop {
+        line.clear();
+        match arcstats_reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                if line.starts_with(LABEL_C_MIN) {
+                    mem_min = read_value_from_line(&line).unwrap_or(0);
+                    labels_found += 1;
+                }
+
+                if line.starts_with(LABEL_SIZE) {
+                    mem_used = read_value_from_line(&line).unwrap_or(0);
+                    labels_found += 1;
+                }
+
+                if labels_found == EXPECTED_LABEL_COUNT {
+                    break;
+                }
+            }
+            Err(err) => {
+                log::error!("Failed to read line from `{ARCSTATS_PATH}`: {err}");
+                return;
+            }
+        }
+    }
+
+    let arc_used = if labels_found == EXPECTED_LABEL_COUNT {
+        mem_used.saturating_sub(mem_min)
+    } else {
+        log::warn!("Failed to find expected labels in `{ARCSTATS_PATH}`. Using 0 for ARC usage.");
+        0
+    };
+
+    memory.mem_free = memory.mem_free.saturating_add(arc_used);
+    memory.mem_available = memory.mem_available.saturating_add(arc_used);
 }
 
 pub struct MemoryCache {
@@ -142,8 +215,8 @@ fn refresh_memory(memory: &mut Memory) {
         }
     }
 
-    // Read zram compression statistics
     read_zram_stats(memory);
+    update_zfs_arc_usage(memory);
 }
 
 pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) -> u64 {
