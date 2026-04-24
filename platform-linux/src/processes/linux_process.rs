@@ -22,6 +22,5 @@ use crate::processes::raw_stats;
 
 #[derive(Debug, Default)]
 pub struct ProcessStats {
-    pub(crate) cgroup: Option<String>,
     pub(crate) raw_stats: raw_stats::RawStats,
 }

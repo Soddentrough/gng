@@ -36,7 +36,6 @@ pub use manager::ProcessManager;
 
 use crate::util::async_runtime;
 
-mod cgroup;
 mod io;
 mod linux_process;
 mod manager;
@@ -494,28 +493,6 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 )
             };
 
-            let cgroup = cgroup::open(pid).and_then(|mut cgroup_file| {
-                read_buffer.clear();
-                match cgroup_file.read_to_string(&mut read_buffer) {
-                    Ok(rb) => {
-                        if rb == 0 {
-                            log::warn!("Failed to read `cgroup` information for process {}", pid);
-                            None
-                        } else {
-                            cgroup::parse_for(pid, &read_buffer)
-                        }
-                    }
-                    Err(e) => {
-                        log::warn!(
-                            "Failed to read `cgroup` information for process {}: {}",
-                            pid,
-                            e
-                        );
-                        None
-                    }
-                }
-            });
-
             let task_count = match std::fs::read_dir(task_path(pid).as_str()) {
                 Ok(tasks) => {
                     let mut task_count = 0u64;
@@ -552,7 +529,6 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
             stats.raw_stats.net_bytes_sent = total_net_sent;
             stats.raw_stats.net_bytes_recv = total_net_recv;
             stats.raw_stats.timestamp = now;
-            stats.cgroup = cgroup;
 
             match children.get_mut(&process.parent) {
                 Some(children) => children.push(pid),

@@ -52,6 +52,10 @@ impl app_rummage::Process for ProcessNewType {
     fn name(&self) -> &str {
         &self.0.name
     }
+
+    fn cmdline(&self) -> &[String] {
+        &self.0.cmd
+    }
 }
 
 pub struct AppCache {
