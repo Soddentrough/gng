@@ -17,13 +17,14 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 use rayon::ThreadPool;
 
 pub type ConnectionKind = types::network::ConnectionKind;
+pub type ConnectionState = types::network::ConnectionState;
 pub type WirelessConnection = types::network::WirelessConnection;
 pub type Connection = types::network::Connection;
 
@@ -38,7 +39,7 @@ pub trait NetworkCache {
     where
         Self: Sized;
     fn refresh(&mut self);
-    fn cached_entries(&self) -> &[Connection];
+    fn cached_entries(&self) -> &HashMap<String, Connection>;
 }
 
 pub struct NetworkHandler<NC>
@@ -46,7 +47,7 @@ where
     NC: NetworkCache,
 {
     pub(crate) network: Mutex<NC>,
-    pub(crate) local_cache: Mutex<Vec<Connection>>,
+    pub(crate) local_cache: Mutex<HashMap<String, Connection>>,
     refreshing: AtomicBool,
 }
 
@@ -57,7 +58,7 @@ where
     pub fn new() -> Self {
         Self {
             network: Mutex::new(NC::new()),
-            local_cache: Mutex::new(Vec::new()),
+            local_cache: Mutex::new(Default::default()),
             refreshing: AtomicBool::new(false),
         }
     }
@@ -65,7 +66,7 @@ where
     pub fn refresh(&self) {
         let mut network = self.network.lock();
         network.refresh();
-        *self.local_cache.lock() = network.cached_entries().to_vec();
+        *self.local_cache.lock() = network.cached_entries().clone();
     }
 
     pub fn refresh_async(&'static self, thread_pool: &ThreadPool) {

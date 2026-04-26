@@ -22,7 +22,83 @@ use std::path::Path;
 
 use magpie_platform::network::ConnectionKind;
 
-pub fn connection_kind(if_name: &str) -> ConnectionKind {
+pub fn connection_kind_from_nm_id(if_type: u64) -> ConnectionKind {
+    match if_type {
+        // NM_DEVICE_TYPE_UNKNOWN
+        0 => ConnectionKind::Other,
+        // NM_DEVICE_TYPE_ETHERNET
+        1 => ConnectionKind::Wired,
+        // NM_DEVICE_TYPE_WIFI
+        2 => ConnectionKind::Wireless,
+        // NM_DEVICE_TYPE_UNUSED1
+        3 => ConnectionKind::Other,
+        // NM_DEVICE_TYPE_UNUSED2
+        4 => ConnectionKind::Other,
+        // NM_DEVICE_TYPE_BT
+        5 => ConnectionKind::Bluetooth,
+        // NM_DEVICE_TYPE_OLPC_MESH
+        // 6 => ConnectionKind::,
+        // NM_DEVICE_TYPE_WIMAX
+        // 7 => ConnectionKind::,
+        // NM_DEVICE_TYPE_MODEM
+        8 => ConnectionKind::Wwan,
+        // NM_DEVICE_TYPE_INFINIBAND
+        9 => ConnectionKind::InfiniBand,
+        // NM_DEVICE_TYPE_BOND
+        // 10 => ConnectionKind::,
+        // NM_DEVICE_TYPE_VLAN
+        // 11 => ConnectionKind::,
+        // NM_DEVICE_TYPE_ADSL
+        // 12 => ConnectionKind::,
+        // NM_DEVICE_TYPE_BRIDGE
+        13 => ConnectionKind::Bridge,
+        // NM_DEVICE_TYPE_GENERIC
+        14 => ConnectionKind::Other,
+        // NM_DEVICE_TYPE_TEAM
+        // 15 => ConnectionKind::,
+        // NM_DEVICE_TYPE_TUN
+        // 16 => ConnectionKind::,
+        // NM_DEVICE_TYPE_IP_TUNNEL
+        // 17 => ConnectionKind::,
+        // NM_DEVICE_TYPE_MACVLAN
+        // 18 => ConnectionKind::,
+        // NM_DEVICE_TYPE_VXLAN
+        // 19 => ConnectionKind::,
+        // NM_DEVICE_TYPE_VETH
+        // 20 => ConnectionKind::,
+        // NM_DEVICE_TYPE_MACSEC
+        // 21 => ConnectionKind::,
+        // NM_DEVICE_TYPE_DUMMY
+        // 22 => ConnectionKind::,
+        // NM_DEVICE_TYPE_PPP
+        // 23 => ConnectionKind::,
+        // NM_DEVICE_TYPE_OVS_INTERFACE
+        // 24 => ConnectionKind::,
+        // NM_DEVICE_TYPE_OVS_PORT
+        // 25 => ConnectionKind::,
+        // NM_DEVICE_TYPE_OVS_BRIDGE
+        // 26 => ConnectionKind::,
+        // NM_DEVICE_TYPE_WPAN
+        // 27 => ConnectionKind::,
+        // NM_DEVICE_TYPE_6LOWPAN
+        // 28 => ConnectionKind::,
+        // NM_DEVICE_TYPE_WIREGUARD
+        29 => ConnectionKind::Vpn,
+        // NM_DEVICE_TYPE_WIFI_P2P
+        // 30 => ConnectionKind::,
+        // NM_DEVICE_TYPE_VRF
+        // 31 => ConnectionKind::,
+        // NM_DEVICE_TYPE_LOOPBACK
+        // 32 => ConnectionKind::,
+        // NM_DEVICE_TYPE_HSR
+        // 33 => ConnectionKind::,
+        // NM_DEVICE_TYPE_IPVLAN
+        // 34 => ConnectionKind::,
+        _ => ConnectionKind::Other,
+    }
+}
+
+pub fn connection_kind_from_name(if_name: &str) -> ConnectionKind {
     if if_name.starts_with("bn") {
         ConnectionKind::Bluetooth
     } else if if_name.starts_with("br") || if_name.starts_with("virbr") {

@@ -279,7 +279,7 @@ where
         self.memory.local_device_cache.lock().clone()
     }
 
-    pub fn connections(&self) -> Vec<Connection> {
+    pub fn connections(&self) -> HashMap<String, Connection> {
         self.network.local_cache.lock().clone()
     }
 

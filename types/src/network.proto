@@ -36,6 +36,19 @@ enum ConnectionKind {
   Other = 255;
 }
 
+enum ConnectionState {
+  Unknown = 1;
+  Unavailable = 2;
+  Disconnected = 3;
+  Loading = 4;
+  Connecting = 5;
+  NeedsAuth = 6;
+  ConfiguringIP = 7;
+  Connected = 8;
+  Disconnecting = 9;
+  Failed = 10;
+}
+
 message WirelessConnection {
   optional string ssid = 1;
   optional uint32 frequency_mhz = 2;
@@ -58,13 +71,15 @@ message Connection {
 
   optional string ipv4_address = 11;
   optional string ipv6_address = 12;
+
+  required ConnectionState state = 13;
 }
 
 message ConnectionsRequest {}
 
 message ConnectionsResponse {
   message ConnectionList {
-    repeated Connection connections = 1;
+    map <string, Connection> connections = 1;
   }
 
   oneof response {
