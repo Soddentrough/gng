@@ -1,6 +1,6 @@
 /* src/cpu/ticks.rs
  *
- * Copyright 2025 Mission Center Developers
+ * Copyright 2026 Mission Center Developers
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,25 +18,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-const PROC_STAT_IGNORE: [usize; 2] = [0, 5];
-const PROC_STAT_IDLE: [usize; 1] = [4];
+const PROC_STAT_IGNORE: [usize; 3] = [0, 9, 10];
+const PROC_STAT_IDLE: [usize; 2] = [4, 5];
 const PROC_STAT_KERNEL: [usize; 2] = [6, 7];
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Default)]
 pub struct Ticks {
     used: u64,
     idle: u64,
     kernel: u64,
-}
-
-impl Default for Ticks {
-    fn default() -> Self {
-        Self {
-            used: 0,
-            idle: 0,
-            kernel: 0,
-        }
-    }
 }
 
 impl Ticks {
@@ -49,7 +39,6 @@ impl Ticks {
         let mut new_ticks = Ticks::default();
         for (pos, field) in fields.enumerate() {
             match pos {
-                // 0 = cpu(num), 4 = idle, 6 + 7 kernel stuff, rest = busy time
                 x if PROC_STAT_IGNORE.contains(&x) => (),
                 x if PROC_STAT_IDLE.contains(&x) => {
                     new_ticks.idle += field.trim().parse::<u64>().unwrap_or_else(failure)
@@ -60,15 +49,16 @@ impl Ticks {
                 _ => new_ticks.used += field.trim().parse::<u64>().unwrap_or_else(failure),
             }
         }
+
         let used = new_ticks.used.saturating_sub(self.used);
         let kernel = new_ticks.kernel.saturating_sub(self.kernel);
         let idle = new_ticks.idle.saturating_sub(self.idle);
-        let total = (used + kernel + idle) as f32;
-
-        let util = (used + kernel) as f32 / total;
-        let kernel_util = kernel as f32 / total;
-
         *self = new_ticks;
-        (util * 100.0, kernel_util * 100.0)
+
+        let total = (used + kernel + idle) as f32;
+        (
+            (used + kernel) as f32 / total * 100.0,
+            kernel as f32 / total * 100.0,
+        )
     }
 }
