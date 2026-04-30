@@ -56,7 +56,6 @@ pub fn current() -> u64 {
     #[inline(always)]
     fn read_sys_cpufreq() -> Option<u64> {
         let mut result = 0_u64;
-        let mut count = 0;
 
         let sys_dev_cpu = match std::fs::read_dir("/sys/devices/system/cpu/cpufreq") {
             Ok(d) => d,
@@ -84,12 +83,11 @@ pub fn current() -> u64 {
                 continue;
             };
 
-            result += freq;
-            count += 1;
+            result = result.max(freq);
         }
 
         if result > 0 {
-            Some(result / count / 1000)
+            Some(result / 1000)
         } else {
             None
         }
@@ -106,50 +104,46 @@ pub fn current() -> u64 {
         };
 
         let mut result = 0;
-        let mut count = 0;
         for line in cpuinfo.split('\n').filter(|line| {
             line.starts_with("cpu MHz\t")
                 || line.starts_with("CPU MHz\t")
                 || line.starts_with("clock\t")
         }) {
-            result += line
+            let freq = line
                 .split(':')
                 .last()
                 .and_then(|val| val.replace("MHz", "").trim().parse::<f64>().ok())
                 .map(|speed| speed as u64)
                 .unwrap_or_default();
-            count += 1;
+            result = result.max(freq);
         }
 
-        if count > 0 {
-            return Some(result / count);
+        if result > 0 {
+            return Some(result);
         }
 
         // Last resort fallback: Use raw BogoMIPS value when real frequency data is unavailable.
         // This commonly occurs in VMs where the hypervisor doesn't expose CPU frequency scaling,
         // containers, cloud instances, or embedded systems across all architectures.
         // BogoMIPS is a delay loop calibration value, not a true frequency measurement.
-        let mut bogomips_result = 0.0;
-        let mut bogomips_count = 0;
+        let mut bogomips_result = 0.0_f64;
         for line in cpuinfo
             .split('\n')
             .filter(|line| line.starts_with("BogoMIPS\t"))
         {
             if let Some(val) = line.split(':').last() {
                 if let Ok(bogo) = val.trim().parse::<f64>() {
-                    bogomips_result += bogo;
-                    bogomips_count += 1;
+                    bogomips_result = bogomips_result.max(bogo);
                 }
             }
         }
 
-        if bogomips_count > 0 {
-            let avg_bogomips = bogomips_result / bogomips_count as f64;
+        if bogomips_result > 0.0 {
             log::debug!(
                 "Using BogoMIPS value as frequency fallback: {:.2}",
-                avg_bogomips
+                bogomips_result
             );
-            return Some(avg_bogomips as u64);
+            return Some(bogomips_result as u64);
         }
 
         log::debug!("No CPU frequency or BogoMIPS information found in /proc/cpuinfo");
