@@ -563,6 +563,7 @@ impl DiskWrapper {
 
     pub async fn update_disk_obj(&mut self, disk: &mut Disk, client: Option<&Client>) {
         disk.capacity_bytes = self.get_capacity().await.unwrap_or(0);
+        disk.ejectable = self.get_ejectable().await;
         disk.temperature_milli_k = self.get_temperature().await;
 
         if let Some(client) = client {
