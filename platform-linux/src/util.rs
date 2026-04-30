@@ -29,6 +29,9 @@ use zbus::zvariant;
 
 use libc::{c_longlong, c_ulonglong};
 
+// do not run with interactive command line
+pub const ELEVATION_COMMAND: [&str; 2] = ["pkexec", "--disable-internal-agent"];
+
 #[macro_export]
 macro_rules! sync {
     ($rt: ident, $code: expr) => {

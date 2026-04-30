@@ -26,8 +26,8 @@ use std::process::{Command, Stdio};
 
 use which::which;
 
-// do not run with interactive command line
-pub const ELEVATION_COMMAND: [&str; 2] = ["pkexec", "--disable-internal-agent"];
+use crate::util::ELEVATION_COMMAND;
+
 pub const COMMAND: &str = "/tmp/missioncenter-magpie-setup";
 
 pub const SCRIPT_CONTENT: &str = std::include_str!("../bin/missioncenter-magpie-setup-linux");
