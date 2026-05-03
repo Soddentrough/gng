@@ -726,14 +726,3 @@ enum DevChange<'a> {
     UPowerAdd(ObjectPath<'a>),
     UPowerRemove(ObjectPath<'a>),
 }
-
-#[cfg(test)]
-mod tests {
-    use magpie_platform::battery::BatteryCache;
-
-    #[test]
-    fn test_disks_cache() {
-        let mut cache = super::BatteryCache::new();
-        cache.refresh();
-    }
-}

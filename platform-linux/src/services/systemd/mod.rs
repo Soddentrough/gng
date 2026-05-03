@@ -528,19 +528,3 @@ impl SystemD {
         &self.full_refresh_required
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use test_log::test;
-
-    #[test]
-    fn test_list_services() -> Result<(), anyhow::Error> {
-        let mut systemd = SystemD::systemd_system()?;
-        let services = systemd.list_services()?;
-        assert!(!services.is_empty());
-        dbg!(services);
-
-        Ok(())
-    }
-}

@@ -255,8 +255,6 @@ fn build_nvtop(src_dir: &std::path::Path) -> Result<(), Box<dyn std::error::Erro
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("cargo:rustc-link-arg=--emit-relocs");
-
     let dirs = prepare_third_party_sources()?;
     build_nvtop(
         dirs.get("nvtop")

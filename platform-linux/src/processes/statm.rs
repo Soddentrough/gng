@@ -57,3 +57,34 @@ pub fn parse_statm_file(statm_file_content: &str) -> u64 {
 
     output[PROC_PID_STATM_RES] * crate::sys_page_size() as u64
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_resident_pages_to_bytes() {
+        // 7 fields: size resident shared text lib data dirty
+        let content = "100 50 30 10 0 60 0\n";
+        let bytes = parse_statm_file(content);
+        assert_eq!(bytes, 50 * crate::sys_page_size() as u64);
+    }
+
+    #[test]
+    fn empty_input_yields_zero() {
+        assert_eq!(parse_statm_file(""), 0);
+    }
+
+    #[test]
+    fn non_numeric_resident_defaults_to_zero() {
+        let content = "100 oops 30 10 0 60 0";
+        assert_eq!(parse_statm_file(content), 0);
+    }
+
+    #[test]
+    fn partial_input_with_resident_present() {
+        // Only size + resident provided.
+        let content = "100 7";
+        assert_eq!(parse_statm_file(content), 7 * crate::sys_page_size() as u64);
+    }
+}

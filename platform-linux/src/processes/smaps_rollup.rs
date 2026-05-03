@@ -76,3 +76,55 @@ fn parse_kb_value(s: &str) -> u64 {
         .map(|v| v * 1024)
         .unwrap_or(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TYPICAL: &str = "00400000-7ffff7ffffff ---p 00000000 00:00 0\n\
+                           Rss:                4096 kB\n\
+                           Pss:                 181 kB\n\
+                           Pss_Anon:            100 kB\n\
+                           Shared_Clean:         50 kB\n\
+                           Private_Dirty:        20 kB\n\
+                           Swap:                  8 kB\n\
+                           SwapPss:               4 kB\n";
+
+    #[test]
+    fn parses_pss_and_swap_pss_in_bytes() {
+        let parsed = parse(TYPICAL);
+        assert_eq!(parsed.pss_kb, 181 * 1024);
+        assert_eq!(parsed.swap_pss, 4 * 1024);
+    }
+
+    #[test]
+    fn missing_pss_defaults_to_zero() {
+        let content = "Rss: 4096 kB\nSwapPss: 4 kB\n";
+        let parsed = parse(content);
+        assert_eq!(parsed.pss_kb, 0);
+        assert_eq!(parsed.swap_pss, 4 * 1024);
+    }
+
+    #[test]
+    fn missing_swap_pss_defaults_to_zero() {
+        let content = "Pss: 181 kB\n";
+        let parsed = parse(content);
+        assert_eq!(parsed.pss_kb, 181 * 1024);
+        assert_eq!(parsed.swap_pss, 0);
+    }
+
+    #[test]
+    fn empty_input_yields_zeros() {
+        let parsed = parse("");
+        assert_eq!(parsed.pss_kb, 0);
+        assert_eq!(parsed.swap_pss, 0);
+    }
+
+    #[test]
+    fn malformed_pss_value_defaults_to_zero() {
+        let content = "Pss: bogus kB\nSwapPss: 4 kB\n";
+        let parsed = parse(content);
+        assert_eq!(parsed.pss_kb, 0);
+        assert_eq!(parsed.swap_pss, 4 * 1024);
+    }
+}

@@ -62,3 +62,49 @@ pub fn read_bytes(io_parsed: &[u64; 7]) -> u64 {
 pub fn write_bytes(io_parsed: &[u64; 7]) -> u64 {
     io_parsed[PROC_PID_IO_WRITE_BYTES]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Realistic /proc/<pid>/io content: 7 lines, last token of each line is
+    // the value. read_bytes is line 5 (index 4), write_bytes line 6 (index 5).
+    const TYPICAL: &str = "rchar: 1000\n\
+                           wchar: 2000\n\
+                           syscr: 30\n\
+                           syscw: 40\n\
+                           read_bytes: 4096\n\
+                           write_bytes: 8192\n\
+                           cancelled_write_bytes: 0\n";
+
+    #[test]
+    fn parses_typical_io_file() {
+        let parsed = parse_io_file(TYPICAL);
+        assert_eq!(parsed, [1000, 2000, 30, 40, 4096, 8192, 0]);
+        assert_eq!(read_bytes(&parsed), 4096);
+        assert_eq!(write_bytes(&parsed), 8192);
+    }
+
+    #[test]
+    fn empty_input_yields_zeros() {
+        let parsed = parse_io_file("");
+        assert_eq!(parsed, [0; 7]);
+        assert_eq!(read_bytes(&parsed), 0);
+        assert_eq!(write_bytes(&parsed), 0);
+    }
+
+    #[test]
+    fn non_numeric_tail_token_defaults_to_zero() {
+        let content = "rchar: 1000\n\
+                       wchar: bogus\n\
+                       syscr: 30\n\
+                       syscw: 40\n\
+                       read_bytes: 4096\n\
+                       write_bytes: 8192\n\
+                       cancelled_write_bytes: 0\n";
+        let parsed = parse_io_file(content);
+        assert_eq!(parsed[1], 0);
+        assert_eq!(read_bytes(&parsed), 4096);
+        assert_eq!(write_bytes(&parsed), 8192);
+    }
+}

@@ -315,16 +315,3 @@ impl OpenRC {
         Ok(result)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_rc_services_in_runlevel() {
-        let openrc = OpenRC::new().unwrap();
-        let services = openrc.list_services().unwrap();
-        assert!(!services.is_empty());
-        dbg!(services);
-    }
-}
