@@ -89,6 +89,15 @@ where
     thread_pool: ThreadPool,
 }
 
+impl<CT> Default for DataCache<CT>
+where
+    CT: DataCacheTypes,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<CT> DataCache<CT>
 where
     CT: DataCacheTypes,
@@ -272,7 +281,7 @@ where
     }
 
     pub fn memory(&self) -> Memory {
-        self.memory.local_cache.lock().clone()
+        *self.memory.local_cache.lock()
     }
 
     pub fn memory_devices(&self) -> Vec<MemoryDevice> {
@@ -288,7 +297,7 @@ where
     }
 
     pub fn processes_network_status(&self) -> Option<NetworkStatsError> {
-        self.processes.network_stats_error.lock().clone()
+        *self.processes.network_stats_error.lock()
     }
 
     pub fn terminate_processes(&self, pids: Vec<u32>) {

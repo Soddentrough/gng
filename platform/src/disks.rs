@@ -80,6 +80,16 @@ where
     refreshing: AtomicBool,
 }
 
+impl<DC, DM> Default for DisksHandler<DC, DM>
+where
+    DC: DisksCache + Send,
+    DM: DisksManager + Send + Sync,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<DC, DM> DisksHandler<DC, DM>
 where
     DC: DisksCache + Send,

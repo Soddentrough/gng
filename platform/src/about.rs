@@ -50,6 +50,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<MC> Default for AboutHandler<MC>
+where
+    MC: AboutCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<MC> AboutHandler<MC>
 where
     MC: AboutCache + Send,

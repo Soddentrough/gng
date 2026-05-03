@@ -53,9 +53,9 @@ pub fn shared_mem_used(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<
 
     let mut file = match std::fs::OpenOptions::new()
         .read(true)
-        .open(&path)
+        .open(path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = *pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -66,10 +66,10 @@ pub fn shared_mem_used(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<
                 "/sys/bus/pci/devices/{pci_id_lower}/mem_info_gtt_used"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = *pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -80,7 +80,7 @@ pub fn shared_mem_used(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<
                 "/sys/bus/pci/devices/{pci_id_upper}/mem_info_gtt_used"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         }) {
         Ok(f) => f,
         Err(e) => {
@@ -105,9 +105,9 @@ pub fn shared_mem_total(pci_id: &ArrayString<16>, buffer: &mut String) -> Option
 
     let mut file = match std::fs::OpenOptions::new()
         .read(true)
-        .open(&path)
+        .open(path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = *pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -118,10 +118,10 @@ pub fn shared_mem_total(pci_id: &ArrayString<16>, buffer: &mut String) -> Option
                 "/sys/bus/pci/devices/{pci_id_lower}/mem_info_gtt_total"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = *pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -132,7 +132,7 @@ pub fn shared_mem_total(pci_id: &ArrayString<16>, buffer: &mut String) -> Option
                 "/sys/bus/pci/devices/{pci_id_upper}/mem_info_gtt_total"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         }) {
         Ok(f) => f,
         Err(e) => {
@@ -157,9 +157,9 @@ pub fn pcie_speed(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> 
 
     let mut file = match std::fs::OpenOptions::new()
         .read(true)
-        .open(&path)
+        .open(path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = *pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -170,10 +170,10 @@ pub fn pcie_speed(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> 
                 "/sys/bus/pci/devices/{pci_id_lower}/current_link_speed"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = *pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -184,7 +184,7 @@ pub fn pcie_speed(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> 
                 "/sys/bus/pci/devices/{pci_id_upper}/current_link_speed"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         }) {
         Ok(f) => f,
         Err(e) => {
@@ -225,9 +225,9 @@ pub fn max_pcie_speed(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u
 
     let mut file = match std::fs::OpenOptions::new()
         .read(true)
-        .open(&path)
+        .open(path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = *pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -238,10 +238,10 @@ pub fn max_pcie_speed(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u
                 "/sys/bus/pci/devices/{pci_id_lower}/max_link_speed"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = *pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -252,7 +252,7 @@ pub fn max_pcie_speed(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u
                 "/sys/bus/pci/devices/{pci_id_upper}/max_link_speed"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         }) {
         Ok(f) => f,
         Err(e) => {
@@ -296,9 +296,9 @@ pub fn pcie_width(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> 
 
     let mut file = match std::fs::OpenOptions::new()
         .read(true)
-        .open(&path)
+        .open(path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = *pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -309,10 +309,10 @@ pub fn pcie_width(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> 
                 "/sys/bus/pci/devices/{pci_id_lower}/current_link_width"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = *pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -323,7 +323,7 @@ pub fn pcie_width(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u32> 
                 "/sys/bus/pci/devices/{pci_id_upper}/current_link_width"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         }) {
         Ok(f) => f,
         Err(e) => {
@@ -345,9 +345,9 @@ pub fn max_pcie_width(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u
 
     let mut file = match std::fs::OpenOptions::new()
         .read(true)
-        .open(&path)
+        .open(path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = *pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -358,10 +358,10 @@ pub fn max_pcie_width(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u
                 "/sys/bus/pci/devices/{pci_id_lower}/max_link_width"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = *pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -372,7 +372,7 @@ pub fn max_pcie_width(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<u
                 "/sys/bus/pci/devices/{pci_id_upper}/max_link_width"
             );
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         }) {
         Ok(f) => f,
         Err(e) => {
@@ -393,9 +393,9 @@ pub fn ven_dev_ids(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<(u32
     let _ = write!(&mut path, "/sys/bus/pci/devices/{pci_id}/uevent");
     let mut uevent_file = match std::fs::OpenOptions::new()
         .read(true)
-        .open(&path)
+        .open(path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = *pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -403,10 +403,10 @@ pub fn ven_dev_ids(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<(u32
             path.clear();
             let _ = write!(&mut path, "/sys/bus/pci/devices/{pci_id_lower}/uevent");
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = *pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -414,7 +414,7 @@ pub fn ven_dev_ids(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<(u32
             path.clear();
             let _ = write!(&mut path, "/sys/bus/pci/devices/{pci_id_upper}/uevent");
 
-            std::fs::OpenOptions::new().read(true).open(&path)
+            std::fs::OpenOptions::new().read(true).open(path)
         }) {
         Ok(f) => f,
         Err(e) => {
@@ -430,8 +430,8 @@ pub fn ven_dev_ids(pci_id: &ArrayString<16>, buffer: &mut String) -> Option<(u32
             let mut device_id = None;
 
             for line in buffer.lines().map(|l| l.trim()) {
-                if line.starts_with("PCI_ID=") {
-                    let mut ids = line[7..].split(':');
+                if let Some(line) = line.strip_prefix("PCI_ID=") {
+                    let mut ids = line.split(':');
                     vendor_id = ids
                         .next()
                         .and_then(|id| u16::from_str_radix(id, 16).ok())

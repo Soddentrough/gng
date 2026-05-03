@@ -80,6 +80,7 @@ fn egl_display(
         Option<extern "C" fn(egl::Enum, *mut c_void, *const egl::Int) -> egl::EGLDisplay>,
     > = OnceLock::new();
 
+    #[allow(clippy::missing_transmute_annotations)]
     let egl_get_platform_display = EGL_GET_PLATFORM_DISPLAY_FN.get_or_init(|| {
         let eglGetPlatformDisplayEXT = egl.get_proc_address("eglGetPlatformDisplayEXT");
         if let Some(eglGetPlatformDisplayEXT) = eglGetPlatformDisplayEXT {
@@ -110,9 +111,7 @@ fn egl_display(
 pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, ApiVersion)> {
     const DRI_PATH_LEN: usize = "/dev/dri/by-path/pci-".len() + 16 + "card".len();
 
-    let Some(egl) = egl() else {
-        return None;
-    };
+    let egl = egl()?;
 
     let pci_id = match ArrayString::<16>::from(pci_id) {
         Ok(id) => id,
@@ -128,9 +127,9 @@ pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, A
     let dri_file = match std::fs::OpenOptions::new()
         .read(true)
         .write(true)
-        .open(&dri_path)
+        .open(dri_path)
         .or({
-            let mut pci_id_lower = pci_id.clone();
+            let mut pci_id_lower = pci_id;
             for c in unsafe { pci_id_lower.as_bytes_mut() } {
                 c.make_ascii_lowercase();
             }
@@ -141,10 +140,10 @@ pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, A
             std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
-                .open(&dri_path)
+                .open(dri_path)
         })
         .or({
-            let mut pci_id_upper = pci_id.clone();
+            let mut pci_id_upper = pci_id;
             for c in unsafe { pci_id_upper.as_bytes_mut() } {
                 c.make_ascii_uppercase();
             }
@@ -155,7 +154,7 @@ pub unsafe fn supported_opengl_version(pci_id: &str) -> Option<(OpenGLVariant, A
             std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
-                .open(&dri_path)
+                .open(dri_path)
         }) {
         Ok(f) => f,
         Err(e) => {

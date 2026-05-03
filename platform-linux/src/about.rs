@@ -59,7 +59,7 @@ fn get_var(var: &str) -> Option<String> {
 }
 
 fn get_command_output(command: &[&str]) -> Option<String> {
-    let exec = Command::new(&command[0]).args(&command[1..]).output();
+    let exec = Command::new(command[0]).args(&command[1..]).output();
     match exec {
         Err(e) => {
             log::error!("Failed to get command output: {:?}: {e}", command);
@@ -74,7 +74,7 @@ fn get_command_output(command: &[&str]) -> Option<String> {
             if stdout.is_empty() {
                 log::warn!(
                     "No output from command output. Stderr (may be helpful): '{}'",
-                    String::from_utf8_lossy(&v.stderr).trim().to_string()
+                    String::from_utf8_lossy(&v.stderr).trim()
                 );
             }
 
@@ -175,9 +175,8 @@ fn extract_logo_bytes(logo_name: &str) -> Option<Vec<u8>> {
 
     for dir in xdg_data_dirs() {
         if let Some(logo_path) = find_logo_image(dir, logo_name) {
-            match std::fs::read(logo_path) {
-                Ok(bytes) => return Some(bytes),
-                Err(_) => {}
+            if let Ok(bytes) = std::fs::read(logo_path) {
+                return Some(bytes);
             }
         }
     }

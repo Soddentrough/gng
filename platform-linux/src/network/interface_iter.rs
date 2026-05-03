@@ -42,7 +42,7 @@ impl InterfaceIter {
     }
 }
 
-impl<'a> Iterator for InterfaceIter {
+impl Iterator for InterfaceIter {
     type Item = Cow<'static, str>;
 
     fn next(&mut self) -> Option<Self::Item> {

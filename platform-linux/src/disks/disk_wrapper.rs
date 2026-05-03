@@ -457,13 +457,12 @@ impl DiskWrapper {
     }
 
     fn map_rotation_rate(rate: Option<RotationRate>) -> Option<u64> {
-        rate.map(|r| match r {
+        rate.and_then(|r| match r {
             RotationRate::Unknown => None,
             // a special case where Rotation is known, but zero
             RotationRate::NonRotating => None,
             RotationRate::Rotating(rate) => Some(rate as u64),
         })
-        .flatten()
     }
 
     pub async fn get_rotation_rate(&mut self) -> Option<u64> {
@@ -518,16 +517,13 @@ impl DiskWrapper {
     pub async fn get_temperature(&mut self) -> Option<u32> {
         let mut hwmon_dirs = ArrayString::<256>::new();
         let device_id = &self.disk_id;
-        match write!(
+        if let Err(e) = write!(
             &mut hwmon_dirs,
             "/sys/block/{device_id}/device/hwmon[0-9]*/temp[0-9]*_input"
         ) {
-            Err(e) => {
-                log::warn!("Failed to format hwmon dirs: {e:?}");
-                return None;
-            }
-            _ => {}
-        }
+            log::warn!("Failed to format hwmon dirs: {e:?}");
+            return None;
+        };
 
         let glob = match glob(hwmon_dirs.as_str()) {
             Ok(glob) => glob,
@@ -553,8 +549,7 @@ impl DiskWrapper {
             smart_temperature
         )
         .map(|f| (f * 1000.) as u32)
-        .map(|v| if v == 0 { None } else { Some(v) })
-        .flatten()
+        .and_then(|v| if v == 0 { None } else { Some(v) })
     }
 
     pub fn create_stats(&self) -> Stats {

@@ -135,7 +135,7 @@ impl ServiceManager {
         };
 
         let rt = async_runtime();
-        let systemd1 = sync!(rt, SystemDManagerProxy::new(&bus))?;
+        let systemd1 = sync!(rt, SystemDManagerProxy::new(bus))?;
 
         let fn_sd_journal_open =
             unsafe { handle.get::<ffi::FnSdJournalOpen>(b"sd_journal_open\0")? };
@@ -298,7 +298,7 @@ impl ServiceManager {
             let mut length: libc::size_t = 0;
 
             let ret = unsafe {
-                (self.fn_sd_journal_get_data)(j, "MESSAGE\0".as_ptr() as _, &mut data, &mut length)
+                (self.fn_sd_journal_get_data)(j, c"MESSAGE".as_ptr() as _, &mut data, &mut length)
             };
             if ret == 0 {
                 if messages.len() >= MAX_LOG_MESSAGE_COUNT {
@@ -306,8 +306,7 @@ impl ServiceManager {
                 }
 
                 let message =
-                    (&unsafe { from_utf8_unchecked(from_raw_parts(data as *const u8, length)) }
-                        [8..])
+                    unsafe { from_utf8_unchecked(from_raw_parts(data as *const u8, length)) }[8..]
                         .to_owned();
                 messages.push(message);
             }
@@ -326,12 +325,8 @@ impl ServiceManager {
         let name = service.to_owned();
 
         rt.spawn(async move {
-            match service::start(&systemd1, &name, "fail").await {
-                Ok(_) => {}
-                Err(e) => {
-                    log::error!("Failed to start service: {e}");
-                    return;
-                }
+            if let Err(err) = service::start(&systemd1, &name, "fail").await {
+                log::error!("Failed to start service: {err}");
             }
         });
 
@@ -345,12 +340,8 @@ impl ServiceManager {
         let name = service.to_owned();
 
         rt.spawn(async move {
-            match service::stop(&systemd1, &name, "replace").await {
-                Ok(_) => {}
-                Err(e) => {
-                    log::error!("Failed to stop service: {e}");
-                    return;
-                }
+            if let Err(err) = service::stop(&systemd1, &name, "replace").await {
+                log::error!("Failed to stop service: {err}");
             }
         });
 
@@ -364,12 +355,8 @@ impl ServiceManager {
         let service = service.to_owned();
 
         rt.spawn(async move {
-            match service::restart(&systemd1, &service, "fail").await {
-                Ok(_) => {}
-                Err(e) => {
-                    log::error!("Failed to restart service: {e}");
-                    return;
-                }
+            if let Err(err) = service::restart(&systemd1, &service, "fail").await {
+                log::error!("Failed to restart service: {err}");
             }
         });
 
@@ -388,20 +375,14 @@ impl ServiceManager {
         let full_refresh_required = Arc::clone(systemd.full_refresh_required());
 
         rt.spawn(async move {
-            match service::enable(&systemd1, &service).await {
-                Ok(_) => {}
-                Err(e) => {
-                    log::error!("Failed to enable service: {e}");
-                    return;
-                }
+            if let Err(err) = service::enable(&systemd1, &service).await {
+                log::error!("Failed to enable service: {err}");
+                return;
             }
 
-            match daemon_reload(&systemd1).await {
-                Ok(_) => {}
-                Err(e) => {
-                    log::error!("Failed to reload systemd daemon: {e}");
-                    return;
-                }
+            if let Err(err) = daemon_reload(&systemd1).await {
+                log::error!("Failed to reload systemd daemon: {err}");
+                return;
             }
 
             full_refresh_required.store(true, Ordering::Release);
@@ -422,20 +403,14 @@ impl ServiceManager {
         let full_refresh_required = Arc::clone(systemd.full_refresh_required());
 
         rt.spawn(async move {
-            match service::disable(&systemd1, &service).await {
-                Ok(_) => {}
-                Err(e) => {
-                    log::error!("Failed to enable service: {e}");
-                    return;
-                }
+            if let Err(err) = service::disable(&systemd1, &service).await {
+                log::error!("Failed to enable service: {err}");
+                return;
             }
 
-            match daemon_reload(&systemd1).await {
-                Ok(_) => {}
-                Err(e) => {
-                    log::error!("Failed to reload systemd daemon: {e}");
-                    return;
-                }
+            if let Err(err) = daemon_reload(&systemd1).await {
+                log::error!("Failed to reload systemd daemon: {err}");
+                return;
             }
 
             full_refresh_required.store(true, Ordering::Release);

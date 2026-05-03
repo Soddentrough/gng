@@ -9,7 +9,7 @@ fn main() {
         )
         .compile_fds(
             protox::compile(
-                &[
+                [
                     "src/about.proto",
                     "src/apps.proto",
                     "src/battery.proto",
@@ -23,7 +23,7 @@ fn main() {
                     "src/services.proto",
                     "src/setup_script.proto",
                 ],
-                &["src/"],
+                ["src/"],
             )
             .expect("Failed to compile protos"),
         )

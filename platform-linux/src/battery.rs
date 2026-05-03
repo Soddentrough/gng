@@ -21,6 +21,7 @@
 use crate::{async_runtime, sync, system_bus, util::stream_has_contents};
 use magpie_platform::battery::{Battery, HistoryPoint};
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::fs::read_to_string;
@@ -529,12 +530,12 @@ impl BatteryCache {
                             "unknown".into()
                         }
                     };
-                    if !self.devices.contains_key(&name) {
-                        if let Some(battery) = new_battery(name.clone(), &mut None, true).await {
-                            self.devices.insert(name, (None, true));
+                    if let Entry::Vacant(e) = self.devices.entry(name) {
+                        if let Some(battery) = new_battery(e.key().clone(), &mut None, true).await {
+                            e.insert((None, true));
                             self.batteries.push(battery);
                         } else {
-                            self.denylist.insert(name);
+                            self.denylist.insert(e.key().clone());
                         }
                     }
                 }

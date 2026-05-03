@@ -48,6 +48,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<CC> Default for CpuHandler<CC>
+where
+    CC: CpuCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<CC> CpuHandler<CC>
 where
     CC: CpuCache + Send,

@@ -111,7 +111,7 @@ pub fn current() -> u64 {
         }) {
             let freq = line
                 .split(':')
-                .last()
+                .next_back()
                 .and_then(|val| val.replace("MHz", "").trim().parse::<f64>().ok())
                 .map(|speed| speed as u64)
                 .unwrap_or_default();
@@ -131,7 +131,7 @@ pub fn current() -> u64 {
             .split('\n')
             .filter(|line| line.starts_with("BogoMIPS\t"))
         {
-            if let Some(val) = line.split(':').last() {
+            if let Some(val) = line.split(':').next_back() {
                 if let Ok(bogo) = val.trim().parse::<f64>() {
                     bogomips_result = bogomips_result.max(bogo);
                 }

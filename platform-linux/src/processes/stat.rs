@@ -57,10 +57,7 @@ pub fn parse_stat_file(stat_file_content: &str) -> Option<[&str; 52]> {
     let mut part_index = 0;
 
     let mut split = stat_file_content.split('(').filter(|x| !x.is_empty());
-    output[part_index] = match split.next() {
-        Some(x) => x,
-        None => return None,
-    };
+    output[part_index] = split.next()?;
     part_index += 1;
 
     let mut split = match split.next() {
@@ -68,16 +65,10 @@ pub fn parse_stat_file(stat_file_content: &str) -> Option<[&str; 52]> {
         None => return None,
     };
 
-    output[part_index] = match split.next() {
-        Some(x) => x,
-        None => return None,
-    };
+    output[part_index] = split.next()?;
     part_index += 1;
 
-    let split = match split.next() {
-        Some(x) => x,
-        None => return None,
-    };
+    let split = split.next()?;
 
     for entry in split.split_whitespace() {
         output[part_index] = entry;

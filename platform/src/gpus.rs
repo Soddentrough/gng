@@ -55,6 +55,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<GC> Default for GpusHandler<GC>
+where
+    GC: GpuCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<GC> GpusHandler<GC>
 where
     GC: GpuCache + Send,

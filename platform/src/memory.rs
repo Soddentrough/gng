@@ -55,6 +55,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<MC> Default for MemoryHandler<MC>
+where
+    MC: MemoryCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<MC> MemoryHandler<MC>
 where
     MC: MemoryCache + Send,
@@ -71,7 +80,7 @@ where
     pub fn refresh(&self) {
         let mut memory = self.memory.lock();
         memory.refresh();
-        *self.local_cache.lock() = memory.memory().clone();
+        *self.local_cache.lock() = *memory.memory();
         *self.local_device_cache.lock() = memory.devices().to_vec();
     }
 

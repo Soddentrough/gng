@@ -51,6 +51,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<NC> Default for NetworkHandler<NC>
+where
+    NC: NetworkCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<NC> NetworkHandler<NC>
 where
     NC: NetworkCache + Send,

@@ -51,6 +51,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<BC> Default for BatteryHandler<BC>
+where
+    BC: BatteryCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<BC> BatteryHandler<BC>
 where
     BC: BatteryCache + Send,

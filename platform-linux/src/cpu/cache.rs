@@ -29,8 +29,8 @@ use crate::read_u64;
 
 pub fn info() -> [Option<u64>; 5] {
     fn as_bytes(mut caches: [Option<u64>; 5]) -> [Option<u64>; 5] {
-        for i in 1..caches.len() {
-            caches[i] = caches[i].map(|size| size * 1024);
+        for cache in caches.iter_mut().skip(1) {
+            *cache = cache.map(|size| size * 1024);
         }
         caches
     }
@@ -148,7 +148,7 @@ fn read_cache_values(path: &Path) -> [Option<u64>; 5] {
             None => continue,
         };
 
-        if !(&cpu_name.as_bytes()[0..3] == b"cpu") {
+        if &cpu_name.as_bytes()[0..3] != b"cpu" {
             continue;
         }
 

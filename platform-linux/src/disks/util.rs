@@ -35,13 +35,10 @@ pub(crate) const MK_TO_0_C: i64 = 273150;
 pub fn model(disk_id: &str) -> Option<String> {
     let mut model_dir = ArrayString::<256>::new();
 
-    match write!(&mut model_dir, "/sys/block/{disk_id}/device/vendor") {
-        Err(e) => {
-            log::warn!("Failed to format vendor device directory: {e:?}");
-            return None;
-        }
-        _ => {}
-    }
+    if let Err(e) = write!(&mut model_dir, "/sys/block/{disk_id}/device/vendor") {
+        log::warn!("Failed to format vendor device directory: {e:?}");
+        return None;
+    };
     let mut vendor = std::fs::read_to_string(model_dir.as_str())
         .ok()
         .and_then(|mut vendor| {
@@ -54,13 +51,10 @@ pub fn model(disk_id: &str) -> Option<String> {
         });
 
     model_dir.clear();
-    match write!(&mut model_dir, "/sys/block/{disk_id}/device/model") {
-        Err(e) => {
-            log::warn!("Failed to format model device directory: {e:?}");
-            return None;
-        }
-        _ => {}
-    }
+    if let Err(e) = write!(&mut model_dir, "/sys/block/{disk_id}/device/model") {
+        log::warn!("Failed to format model device directory: {e:?}");
+        return None;
+    };
     let model = std::fs::read_to_string(model_dir.as_str())
         .ok()
         .and_then(|mut model| {
@@ -71,7 +65,7 @@ pub fn model(disk_id: &str) -> Option<String> {
                 Some(model)
             }
         })
-        .and_then(|model| {
+        .inspect(|model| {
             let mut has_vendor = false;
             if let Some(vendor) = &vendor {
                 has_vendor = model.starts_with(vendor);
@@ -79,8 +73,6 @@ pub fn model(disk_id: &str) -> Option<String> {
             if has_vendor {
                 vendor = None;
             }
-
-            Some(model)
         });
 
     match (vendor, model) {
@@ -93,9 +85,7 @@ pub fn model(disk_id: &str) -> Option<String> {
 
 pub async fn kind<'a>(disk_id: &str, drive_proxy: Option<&DriveProxy<'a>>) -> Option<DiskKind> {
     fn get_mmc_kind(device_id: &str) -> Option<DiskKind> {
-        let Some(hwmon_idx) = device_id[6..].parse::<u64>().ok() else {
-            return None;
-        };
+        let hwmon_idx = device_id[6..].parse::<u64>().ok()?;
 
         let globs = match glob(&format!(
             "/sys/class/mmc_host/mmc{}/mmc{}*/type",
@@ -196,16 +186,13 @@ pub fn smart_interface<'a>(
 
 pub fn object(udisks2: &udisks2::Client, disk_id: &str) -> Option<Object> {
     let mut block_dev_path = ArrayString::<256>::new();
-    match write!(
+    if let Err(e) = write!(
         &mut block_dev_path,
         "/org/freedesktop/UDisks2/block_devices/{disk_id}"
     ) {
-        Err(e) => {
-            log::warn!("Failed to format block device DBus path dirs: {e:?}");
-            return None;
-        }
-        _ => {}
-    }
+        log::warn!("Failed to format block device DBus path dirs: {e:?}");
+        return None;
+    };
 
     match udisks2.object(block_dev_path.as_str()) {
         Ok(object) => Some(object),

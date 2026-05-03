@@ -17,6 +17,7 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+#![allow(clippy::type_complexity)]
 
 use zbus::proxy;
 

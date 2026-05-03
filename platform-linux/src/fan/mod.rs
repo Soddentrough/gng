@@ -62,7 +62,7 @@ fn new_fan(path: &Path) -> Result<(Fan, FanPath), Box<dyn std::error::Error>> {
     // read the first glob result for hwmon location
     let parent_dir: Box<Path> = path.parent().unwrap().into();
 
-    let hwmon_name = read_to_string(&parent_dir.join("name"))?.trim().to_string();
+    let hwmon_name = read_to_string(parent_dir.join("name"))?.trim().to_string();
     let config_path = config_dir::build_path(&format!("fans/{hwmon_name}"));
 
     let fanpath = FanPath {
@@ -120,17 +120,11 @@ fn update_fan((fan, fanpath): (&mut Fan, &FanPath)) {
         Ok(it) => it.trim().parse::<u64>().ok().map(|v| v as f32 / 255.),
     };
 
-    let rpm = match fanpath.read_to_string(&format!("fan{}_input", fan.fan_index)) {
+    fan.rpm = match fanpath.read_to_string(&format!("fan{}_input", fan.fan_index)) {
         Err(_) => None,
         Ok(it) => it.trim().parse::<u32>().ok(),
-    };
-    fan.rpm = match rpm {
-        None => {
-            // TODO: log
-            0
-        }
-        Some(rpm) => rpm,
-    };
+    }
+    .unwrap_or_default();
 
     fan.temp_amount = match fanpath.read_to_string(&format!("temp{}_input", fan.fan_index)) {
         Err(_) => None,

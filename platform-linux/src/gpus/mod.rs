@@ -106,7 +106,7 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
 
             let mut device = gpu_list.next;
             while device != gpu_list {
-                let dev: &nvtop::GpuInfo = unsafe { core::mem::transmute(device) };
+                let dev = unsafe { &*(device as *const nvtop::GpuInfo) };
                 device = unsafe { (*device).next };
 
                 let Some(pci_id) = util::pci_id(dev) else {
@@ -162,7 +162,7 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
 
         for (pci_id, gpu) in &mut gpus {
             if let Some((variant, version)) = unsafe {
-                run_forked(|| Ok(gl_info::supported_opengl_version(&pci_id))).unwrap_or_else(|e| {
+                run_forked(|| Ok(gl_info::supported_opengl_version(pci_id))).unwrap_or_else(|e| {
                     log::warn!("Failed to get OpenGL information: {}", e);
                     None
                 })
@@ -217,7 +217,7 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
 
         let mut device: *mut nvtop::ListHead = gpu_list.next;
         while device != gpu_list {
-            let dev: &nvtop::GpuInfo = unsafe { core::mem::transmute(device) };
+            let dev = unsafe { &*(device as *const nvtop::GpuInfo) };
             device = unsafe { (*device).next };
 
             let Some(pci_id) = util::pci_id(dev) else {

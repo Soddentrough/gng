@@ -34,7 +34,7 @@ use zbus::{zvariant, Connection, Proxy};
 use magpie_platform::services::Service;
 
 use crate::services::systemd::systemd_manager::UnitFilesChangedStream;
-use crate::util::user_bus;
+use crate::util::{is_snap, user_bus};
 use crate::{async_runtime, sync, system_bus};
 
 use service::{ActiveState, LoadState};
@@ -247,7 +247,7 @@ impl SystemD {
     fn new(bus: &'static Connection, bus_id: &'static str) -> Result<Self, SystemDError> {
         let rt = async_runtime();
         let systemd1 = sync!(rt, async {
-            let proxy = SystemDManagerProxy::new(&bus).await?;
+            let proxy = SystemDManagerProxy::new(bus).await?;
 
             // Test the connection by fetching the version
             let version = proxy.version().await?;
@@ -341,7 +341,7 @@ impl SystemD {
                 result
             }
             Err(e) => {
-                if let Some(_) = std::env::var_os("SNAP_CONTEXT") {
+                if is_snap() {
                     log::debug!("Failed to list unit files: {e}. This is expected behavior when running as a Snap.");
                 } else {
                     log::error!("Failed to list unit files: {e}");
@@ -419,7 +419,7 @@ impl SystemD {
 
             let mut services = HashMap::new();
             if !unit_files.is_empty() {
-                let unit_names = unit_files.keys().map(|it| it.clone()).collect::<Vec<_>>();
+                let unit_names = unit_files.keys().cloned().collect::<Vec<_>>();
                 services = sync!(rt, self.systemd1.list_units_by_names(&unit_names))
                     .unwrap_or_else(|e| {
                         log::warn!("Failed to list unit files: {e}");
@@ -443,7 +443,7 @@ impl SystemD {
             }
 
             for cached_id in self.service_cache.keys() {
-                if services.get(cached_id).is_none() {
+                if !services.contains_key(cached_id) {
                     self.to_remove.push(*cached_id);
                 }
             }

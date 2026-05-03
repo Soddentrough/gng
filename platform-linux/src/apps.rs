@@ -163,11 +163,7 @@ impl magpie_platform::apps::AppCache for AppCache {
                     .with_theme(&default_theme_gtk().unwrap_or("hicolor".to_string()))
                     .find();
 
-                let svgfile = svgpath
-                    .clone()
-                    .map(|path| std::fs::read(path).ok())
-                    .flatten();
-
+                let svgfile = svgpath.as_ref().and_then(|path| std::fs::read(path).ok());
                 if let Some(bytes) = svgfile {
                     log::debug!("Using {:?} for {} ", svgpath, appid);
 

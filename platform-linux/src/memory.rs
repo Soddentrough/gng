@@ -230,7 +230,7 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) -> u64 {
 
     let cmd_output = match cmd.output() {
         Ok(output) => {
-            if output.stderr.len() > 0 {
+            if !output.stderr.is_empty() {
                 log::error!(
                     "Failed to read memory device information, host command execution failed: {}",
                     std::str::from_utf8(output.stderr.as_slice()).unwrap_or("Unknown error")
@@ -336,15 +336,12 @@ pub fn read_memory_device_info(devices: &mut Vec<MemoryDevice>) -> u64 {
             }
         }
 
-        match mem_dev {
-            Some(mut mem_dev) => {
-                if mem_dev.speed == 0 {
-                    // If CONFIGURED_SPEED_MTS is not available,
-                    mem_dev.speed = speed_fallback; // then use SPEED_MTS instead
-                }
-                devices.push(mem_dev);
+        if let Some(mut mem_dev) = mem_dev {
+            if mem_dev.speed == 0 {
+                // If CONFIGURED_SPEED_MTS is not available,
+                mem_dev.speed = speed_fallback; // then use SPEED_MTS instead
             }
-            _ => {}
+            devices.push(mem_dev);
         }
     }
 
@@ -357,9 +354,10 @@ impl magpie_platform::memory::MemoryCache for MemoryCache {
         Self: Sized,
     {
         let mut devices = Vec::new();
-        let mut memory = Memory::default();
-
-        memory.max_devices = read_memory_device_info(&mut devices);
+        let memory = Memory {
+            max_devices: read_memory_device_info(&mut devices),
+            ..Memory::default()
+        };
 
         Self { memory, devices }
     }

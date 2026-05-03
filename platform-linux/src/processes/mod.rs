@@ -497,10 +497,9 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 Ok(tasks) => {
                     let mut task_count = 0u64;
                     for task in tasks.filter_map(|t| t.ok()) {
-                        match task.file_name().to_string_lossy().parse::<u32>() {
-                            Err(_) => continue,
-                            _ => {}
-                        };
+                        if task.file_name().to_string_lossy().parse::<u32>().is_err() {
+                            continue;
+                        }
                         task_count += 1;
                     }
                     task_count

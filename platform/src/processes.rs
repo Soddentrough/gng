@@ -78,6 +78,16 @@ where
     refreshing: AtomicBool,
 }
 
+impl<PC, PM> Default for ProcessesHandler<PC, PM>
+where
+    PC: ProcessCache + Send,
+    PM: ProcessManager + Send + Sync,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<PC, PM> ProcessesHandler<PC, PM>
 where
     PC: ProcessCache + Send,
@@ -97,7 +107,7 @@ where
         let mut processes = self.processes.lock();
         processes.refresh();
         *self.local_cache.lock() = processes.cached_entries().clone();
-        *self.network_stats_error.lock() = processes.cached_network_stats_error().clone();
+        *self.network_stats_error.lock() = *processes.cached_network_stats_error();
     }
 
     pub fn refresh_async(

@@ -50,11 +50,9 @@ pub fn open(pid: u32) -> Option<std::fs::File> {
 // (pss, shared, swap)
 pub fn parse_statm_file(statm_file_content: &str) -> u64 {
     let mut output = [0u64; 7];
-    let mut part_index = 0;
 
-    for entry in statm_file_content.split_whitespace() {
-        output[part_index] = entry.trim().parse::<u64>().unwrap_or(0);
-        part_index += 1;
+    for (part_index, entry) in statm_file_content.split_whitespace().enumerate() {
+        output[part_index] = entry.trim().parse::<u64>().unwrap_or_default();
     }
 
     output[PROC_PID_STATM_RES] * crate::sys_page_size() as u64

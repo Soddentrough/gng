@@ -77,23 +77,21 @@ pub fn beginning_of_time() -> std::time::Instant {
 pub fn cpu_count() -> usize {
     static CPU_COUNT: OnceLock<usize> = OnceLock::new();
 
-    CPU_COUNT
-        .get_or_init(|| {
-            let proc_stat = std::fs::read_to_string("/proc/stat").unwrap_or_else(|e| {
-                log::error!("Failed to read /proc/stat: {}", e);
-                "".to_owned()
-            });
+    *CPU_COUNT.get_or_init(|| {
+        let proc_stat = std::fs::read_to_string("/proc/stat").unwrap_or_else(|e| {
+            log::error!("Failed to read /proc/stat: {}", e);
+            "".to_owned()
+        });
 
-            proc_stat
-                .lines()
-                .map(|l| l.trim())
-                .skip_while(|l| !l.starts_with("cpu"))
-                .filter(|l| l.starts_with("cpu"))
-                .count()
-                .max(2)
-                - 1
-        })
-        .clone()
+        proc_stat
+            .lines()
+            .map(|l| l.trim())
+            .skip_while(|l| !l.starts_with("cpu"))
+            .filter(|l| l.starts_with("cpu"))
+            .count()
+            .max(2)
+            - 1
+    })
 }
 
 pub fn for_process_in_proc(mut cb: impl FnMut(&str, u32)) {
@@ -141,9 +139,7 @@ pub fn hardware_db() -> &'static Path {
 
 pub fn is_snap() -> bool {
     static IS_SNAP: OnceLock<bool> = OnceLock::new();
-    IS_SNAP
-        .get_or_init(|| std::env::var_os("SNAP_CONTEXT").is_some())
-        .clone()
+    *IS_SNAP.get_or_init(|| std::env::var_os("SNAP_CONTEXT").is_some())
 }
 
 pub fn read_bytes_fixed<'a, const LEN: usize>(
@@ -272,7 +268,7 @@ where
 pub fn sys_hz() -> usize {
     static HZ: OnceLock<usize> = OnceLock::new();
 
-    HZ.get_or_init(
+    *HZ.get_or_init(
         || match nix::unistd::sysconf(nix::unistd::SysconfVar::CLK_TCK) {
             Ok(Some(hz)) => hz as usize,
             Ok(None) => {
@@ -285,27 +281,24 @@ pub fn sys_hz() -> usize {
             }
         },
     )
-    .clone()
 }
 
 pub fn sys_page_size() -> usize {
     static PAGE_SIZE: OnceLock<usize> = OnceLock::new();
 
-    PAGE_SIZE
-        .get_or_init(
-            || match nix::unistd::sysconf(nix::unistd::SysconfVar::PAGE_SIZE) {
-                Ok(Some(size)) => size as usize,
-                Ok(None) => {
-                    log::error!("Failed to get page size: sysconf returned None");
-                    4096
-                }
-                Err(e) => {
-                    log::error!("Failed to get page size: {}", e);
-                    4096
-                }
-            },
-        )
-        .clone()
+    *PAGE_SIZE.get_or_init(
+        || match nix::unistd::sysconf(nix::unistd::SysconfVar::PAGE_SIZE) {
+            Ok(Some(size)) => size as usize,
+            Ok(None) => {
+                log::error!("Failed to get page size: sysconf returned None");
+                4096
+            }
+            Err(e) => {
+                log::error!("Failed to get page size: {}", e);
+                4096
+            }
+        },
+    )
 }
 
 pub fn xdg_data_dirs() -> &'static Vec<String> {

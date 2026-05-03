@@ -73,9 +73,9 @@ impl ProcessManager {
         success
     }
 
-    fn send_elevated_signals(pids: &Vec<u32>, signal: c_int) {
+    fn send_elevated_signals(pids: &[u32], signal: c_int) {
         let mut command = Command::new(ELEVATION_COMMAND[0]);
-        let mut command = command
+        let command = command
             .arg(ELEVATION_COMMAND[1])
             .arg("kill")
             .arg(format!("-{}", signal))

@@ -62,6 +62,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<AC> Default for AppsHandler<AC>
+where
+    AC: AppCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<AC> AppsHandler<AC>
 where
     AC: AppCache + Send,

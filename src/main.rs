@@ -52,7 +52,7 @@ mod setup_script;
 
 fn data_cache() -> &'static DataCache<DataCacheTypes> {
     static DATA_CACHE: OnceLock<DataCache<DataCacheTypes>> = OnceLock::new();
-    DATA_CACHE.get_or_init(|| DataCache::new())
+    DATA_CACHE.get_or_init(DataCache::new)
 }
 
 fn os_signals_listen(flag: Arc<AtomicBool>) {

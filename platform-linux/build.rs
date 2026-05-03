@@ -48,7 +48,7 @@ fn download_file(
 
     std::fs::create_dir_all(path)?;
 
-    let file_name = url.split('/').last().unwrap();
+    let file_name = url.split('/').next_back().unwrap();
     let output_path = format!("{}/{}", path, file_name);
 
     if std::path::Path::new(&output_path).exists() {

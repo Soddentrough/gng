@@ -55,7 +55,7 @@ pub fn handle_request(kind: Option<ServicesRequestKind>) -> nng::Buffer {
         }
         Some(ServicesRequestKind::ServiceLogs(mut req)) => {
             let id = std::mem::take(&mut req.service_id);
-            let pid = req.pid.and_then(|pid| NonZeroU32::new(pid));
+            let pid = req.pid.and_then(NonZeroU32::new);
 
             let logs = cache.service_logs(id, pid);
             Response {

@@ -125,7 +125,7 @@ impl magpie_platform::disks::DisksManager for DisksManager {
             };
 
             match unmount(
-                &rt,
+                rt,
                 udisks2,
                 id.as_ref(),
                 &auth_no_user_interaction,
@@ -135,7 +135,7 @@ impl magpie_platform::disks::DisksManager for DisksManager {
                 Err(mut block) => blockers.append(&mut block),
             }
         }
-        match unmount(&rt, udisks2, id, &auth_no_user_interaction, processes) {
+        match unmount(rt, udisks2, id, &auth_no_user_interaction, processes) {
             Ok(_) => (),
             Err(mut block) => blockers.append(&mut block),
         }
@@ -166,11 +166,9 @@ impl magpie_platform::disks::DisksManager for DisksManager {
 
         let rt = async_runtime();
 
-        let Some(drive_obj) = util::object(&udisks2, id).and_then(|obj| {
+        let drive_obj = util::object(udisks2, id).and_then(|obj| {
             sync!(rt, util::block(&obj, id)).and_then(|bp| sync!(rt, util::drive(udisks2, &bp, id)))
-        }) else {
-            return None;
-        };
+        })?;
         smart_data(rt, &drive_obj, id)
     }
 }
@@ -196,7 +194,7 @@ fn unmount(
         return Ok(());
     };
 
-    let mountpoints = sync!(rt, fs.mount_points()).unwrap_or(Vec::new());
+    let mountpoints = sync!(rt, fs.mount_points()).unwrap_or_default();
     // No mountpoints, nothing to unmount
     if mountpoints.is_empty() {
         log::debug!("No mountpoints found for `{id}`");
@@ -214,11 +212,7 @@ fn unmount(
         .iter()
         .map(|mp| String::from_utf8_lossy(&mp[..mp.len() - 1]))
         .collect::<Vec<_>>();
-    let processes = processes
-        .lock()
-        .values()
-        .map(|p| p.clone())
-        .collect::<Vec<_>>();
+    let processes = processes.lock().values().cloned().collect::<Vec<_>>();
     let mut blockers = Vec::new();
 
     for process in &processes {

@@ -18,6 +18,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#![allow(clippy::module_inception)]
+#![allow(clippy::large_enum_variant)]
+
 pub use prost;
 pub use strum::IntoEnumIterator;
 

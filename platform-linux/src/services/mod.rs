@@ -26,6 +26,7 @@ use magpie_platform::services::Service;
 mod openrc;
 mod systemd;
 
+#[allow(clippy::large_enum_variant)]
 enum ServiceCacheKind {
     None,
     SystemD((systemd::SystemD, Option<systemd::SystemD>)),
@@ -161,7 +162,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
                 let Some((svc_mgr, service)) =
-                    find_service_by_id(id, &service_cache, system, user.as_ref())
+                    find_service_by_id(id, service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return None;
@@ -192,7 +193,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
                 let Some((svc_mgr, service)) =
-                    find_service_by_id(id, &service_cache, system, user.as_ref())
+                    find_service_by_id(id, service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return;
@@ -229,7 +230,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
                 let Some((svc_mgr, service)) =
-                    find_service_by_id(id, &service_cache, system, user.as_ref())
+                    find_service_by_id(id, service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return;
@@ -266,7 +267,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
                 let Some((svc_mgr, service)) =
-                    find_service_by_id(id, &service_cache, system, user.as_ref())
+                    find_service_by_id(id, service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return;
@@ -303,7 +304,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
                 let Some((svc_mgr, service)) =
-                    find_service_by_id(id, &service_cache, system, user.as_ref())
+                    find_service_by_id(id, service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return;
@@ -316,7 +317,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
 
                 let systemd = match &service_cache.kind {
                     ServiceCacheKind::SystemD((systemd_system, systemd_user)) => {
-                        if svc_mgr as *const _ == system as *const _ {
+                        if std::ptr::eq(svc_mgr, system) {
                             systemd_system
                         } else {
                             let Some(systemd_user) = systemd_user else {
@@ -360,7 +361,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
         match &self.kind {
             ServiceManagerKind::SystemD((system, user)) => {
                 let Some((svc_mgr, service)) =
-                    find_service_by_id(id, &service_cache, system, user.as_ref())
+                    find_service_by_id(id, service_cache, system, user.as_ref())
                 else {
                     log::warn!("Service with id {id} not found");
                     return;
@@ -373,7 +374,7 @@ impl magpie_platform::services::ServiceManager for ServiceManager {
 
                 let systemd = match &service_cache.kind {
                     ServiceCacheKind::SystemD((systemd_system, systemd_user)) => {
-                        if svc_mgr as *const _ == system as *const _ {
+                        if std::ptr::eq(svc_mgr, system) {
                             systemd_system
                         } else {
                             let Some(systemd_user) = systemd_user else {

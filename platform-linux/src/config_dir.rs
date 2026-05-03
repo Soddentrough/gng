@@ -7,11 +7,7 @@ fn base_path() -> &'static Option<String> {
     RUNTIME.get_or_init(|| {
         let is_flatpak = {
             if let Ok(v) = env::var("MC_MAGPIE_IS_FLATPAK") {
-                if v.trim() == "1" {
-                    true
-                } else {
-                    false
-                }
+                v.trim() == "1"
             } else {
                 false
             }
@@ -41,7 +37,7 @@ pub fn build_path(appendix: &str) -> Option<Box<Path>> {
         let string = format!("{}/{}", base_path, appendix);
         let path = Path::new(&string);
         if path.exists() {
-            return Some(path.into());
+            Some(path.into())
         } else {
             None
         }

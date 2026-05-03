@@ -22,6 +22,7 @@ use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fs::OpenOptions;
 use std::hash::Hasher;
+use std::io::Read;
 use std::sync::OnceLock;
 
 use ahash::AHasher;
@@ -163,26 +164,18 @@ impl OpenRC {
                 let pidfile = unsafe {
                     (self.fn_rc_service_value_get)(
                         rc_string.value,
-                        b"pidfile\0".as_ptr() as *const libc::c_char,
+                        c"pidfile".as_ptr() as *const libc::c_char,
                     )
                 };
                 let pid = if !pidfile.is_null() {
                     let pidfile_str = unsafe { CStr::from_ptr(pidfile) }.to_string_lossy();
-                    let pid = if let Some(mut pf) = OpenOptions::new()
-                        .read(true)
-                        .open(pidfile_str.as_ref())
-                        .ok()
+                    let pid = if let Ok(mut pf) =
+                        OpenOptions::new().read(true).open(pidfile_str.as_ref())
                     {
                         buffer.clear();
-                        if let Ok(_) = std::io::Read::read_to_string(&mut pf, &mut buffer) {
-                            if let Ok(pid) = buffer.trim().parse::<u32>() {
-                                pid
-                            } else {
-                                0
-                            }
-                        } else {
-                            0
-                        }
+                        pf.read_to_string(&mut buffer)
+                            .map(|_| buffer.trim().parse::<u32>().unwrap_or_default())
+                            .unwrap_or_default()
                     } else {
                         0
                     };
@@ -214,8 +207,8 @@ impl OpenRC {
                             Some(description)
                         },
                         enabled: !rl_name.is_empty(),
-                        running: state == State::RcServiceStarted,
-                        failed: state == State::RcServiceFailed,
+                        running: state == State::Started,
+                        failed: state == State::Failed,
                         pid: if pid == 0 { None } else { Some(pid) },
                         user: Some("root".to_owned()),
                         group: Some("root".to_owned()),
@@ -260,26 +253,18 @@ impl OpenRC {
                 let pidfile = unsafe {
                     (self.fn_rc_service_value_get)(
                         rc_string.value,
-                        b"pidfile\0".as_ptr() as *const libc::c_char,
+                        c"pidfile".as_ptr() as *const libc::c_char,
                     )
                 };
                 let pid = if !pidfile.is_null() {
                     let pidfile_str = unsafe { CStr::from_ptr(pidfile) }.to_string_lossy();
-                    let pid = if let Some(mut pf) = OpenOptions::new()
-                        .read(true)
-                        .open(pidfile_str.as_ref())
-                        .ok()
+                    let pid = if let Ok(mut pf) =
+                        OpenOptions::new().read(true).open(pidfile_str.as_ref())
                     {
                         buffer.clear();
-                        if let Ok(_) = std::io::Read::read_to_string(&mut pf, &mut buffer) {
-                            if let Ok(pid) = buffer.trim().parse::<u32>() {
-                                pid
-                            } else {
-                                0
-                            }
-                        } else {
-                            0
-                        }
+                        pf.read_to_string(&mut buffer)
+                            .map(|_| buffer.trim().parse::<u32>().unwrap_or_default())
+                            .unwrap_or_default()
                     } else {
                         0
                     };
@@ -300,27 +285,22 @@ impl OpenRC {
                     hasher.finish()
                 };
                 let state: State = unsafe { std::mem::transmute(state & 0xFF) };
-                if !result.contains_key(&service_id) {
-                    result.insert(
-                        service_id,
-                        Service {
-                            id: service_id,
-                            name: service_name.to_string(),
-                            description: if description.is_empty() {
-                                None
-                            } else {
-                                Some(description.to_string())
-                            },
-                            enabled: false,
-                            running: state == State::RcServiceStarted,
-                            failed: state == State::RcServiceFailed,
-                            pid: if pid == 0 { None } else { Some(pid) },
-                            user: Some("root".to_owned()),
-                            group: Some("root".to_owned()),
-                            file_path: None,
-                        },
-                    );
-                }
+                result.entry(service_id).or_insert_with(|| Service {
+                    id: service_id,
+                    name: service_name.to_string(),
+                    description: if description.is_empty() {
+                        None
+                    } else {
+                        Some(description.to_string())
+                    },
+                    enabled: false,
+                    running: state == State::Started,
+                    failed: state == State::Failed,
+                    pid: if pid == 0 { None } else { Some(pid) },
+                    user: Some("root".to_owned()),
+                    group: Some("root".to_owned()),
+                    file_path: None,
+                });
 
                 current = rc_string.entries.tqe_next;
             }

@@ -72,6 +72,16 @@ where
     refreshing: AtomicBool,
 }
 
+impl<SC, SM> Default for ServicesHandler<SC, SM>
+where
+    SC: ServiceCache + Send,
+    SM: ServiceManager + Send + Sync,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<SC, SM> ServicesHandler<SC, SM>
 where
     SC: ServiceCache + Send,

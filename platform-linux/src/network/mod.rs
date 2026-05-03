@@ -73,7 +73,7 @@ impl magpie_platform::network::NetworkCache for NetworkCache {
 
         let rt = async_runtime();
 
-        let proxy = match sync!(rt, NetworkManagerProxy::new(&dbus_connection)) {
+        let proxy = match sync!(rt, NetworkManagerProxy::new(dbus_connection)) {
             Ok(p) => Some(p),
             Err(e) => {
                 log::warn!("Failed to connect to NetworkManager, network information will not be available: {e}");
@@ -125,7 +125,7 @@ impl magpie_platform::network::NetworkCache for NetworkCache {
                         rt,
                         proxy,
                         system_bus,
-                        &*if_name,
+                        &if_name,
                         &mut self.device_name_cache,
                     ) else {
                         continue;

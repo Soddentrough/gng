@@ -51,11 +51,11 @@ pub fn handle_request(kind: Option<ScriptRequestKind>) -> nng::Buffer {
             Err(v) => ScriptResponseKind::Error(v),
         },
         Some(ScriptRequestKind::GetName(_)) => match get_file_name() {
-            Ok(file) => ScriptResponseKind::Name(ScriptName {
+            Some(file) => ScriptResponseKind::Name(ScriptName {
                 file,
                 elevation_command: get_elevation_command(),
             }),
-            Err(()) => ScriptResponseKind::None(Default::default()),
+            None => ScriptResponseKind::None(Default::default()),
         },
         None => ScriptResponseKind::Error("Empty Request".to_string()),
     };

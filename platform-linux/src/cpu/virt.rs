@@ -70,8 +70,16 @@ pub fn technology() -> Option<String> {
     let mut buffer = [0u8; 9];
     match File::open("/proc/xen/capabilities") {
         Ok(mut file) => {
-            file.read(&mut buffer).unwrap();
-            if &buffer == b"control_d" {
+            if file
+                .read(&mut buffer)
+                .inspect_err(|err| {
+                    log::error!(
+                        "Virtualization: Failed to read from `/proc/xen/capabilities`: {err}"
+                    );
+                })
+                .is_ok()
+                && &buffer == b"control_d"
+            {
                 result = if let Some(virt) = result {
                     if virt.starts_with("KVM") {
                         Some(format!("KVM & Xen / {}", virt))
@@ -104,7 +112,7 @@ pub fn is_virtual_machine() -> Option<bool> {
     let proxy = match sync!(
         rt,
         Proxy::new(
-            &bus,
+            bus,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
             "org.freedesktop.systemd1.Manager"
@@ -118,7 +126,7 @@ pub fn is_virtual_machine() -> Option<bool> {
     };
 
     match sync!(rt, proxy.get_property::<String>("Virtualization")) {
-        Ok(virt) => Some(virt.len() > 0),
+        Ok(virt) => Some(!virt.is_empty()),
         Err(e) => {
             log::warn!("Failed to determine VM: Failed to get Virtualization property: {e}");
             None

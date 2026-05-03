@@ -21,20 +21,20 @@
 #[derive(Debug, Clone, Eq, PartialEq)]
 #[repr(C)]
 pub enum State {
-    RcServiceStopped = 0x0001,
-    RcServiceStarted = 0x0002,
-    RcServiceStopping = 0x0004,
-    RcServiceStarting = 0x0008,
-    RcServiceInactive = 0x0010,
+    Stopped = 0x0001,
+    Started = 0x0002,
+    Stopping = 0x0004,
+    Starting = 0x0008,
+    Inactive = 0x0010,
 
     /* Service may or may not have been hotplugged */
-    RcServiceHotplugged = 0x0100,
+    Hotplugged = 0x0100,
 
     /* Optional states service could also be in */
-    RcServiceFailed = 0x0200,
-    RcServiceScheduled = 0x0400,
-    RcServiceWasinactive = 0x0800,
-    RcServiceCrashed = 0x1000,
+    Failed = 0x0200,
+    Scheduled = 0x0400,
+    Wasinactive = 0x0800,
+    Crashed = 0x1000,
 }
 
 impl From<State> for u32 {

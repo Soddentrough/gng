@@ -97,7 +97,7 @@ pub struct GpuInfoStaticInfo {
     pub engine_count: u32,
     pub integrated_graphics: u8,
     pub encode_decode_shared: u8,
-    pub valid: [u8; (GPU_INFO_STATIC_INFO_COUNT + 7) / 8],
+    pub valid: [u8; GPU_INFO_STATIC_INFO_COUNT.div_ceil(u8::BITS as _)],
 }
 
 #[repr(C)]
@@ -155,7 +155,7 @@ pub struct GpuInfoDynamicInfo {
     pub power_draw: u32,
     pub power_draw_max: u32,
     pub multi_instance_mode: bool,
-    pub valid: [u8; (GPU_INFO_DYNAMIC_INFO_COUNT + 7) / 8],
+    pub valid: [u8; GPU_INFO_DYNAMIC_INFO_COUNT.div_ceil(u8::BITS as _)],
 }
 
 #[repr(C)]
@@ -215,7 +215,7 @@ pub struct GpuProcess {
     pub cpu_usage: u32,
     pub cpu_memory_virt: c_ulong,
     pub cpu_memory_res: c_ulong,
-    pub valid: [u8; (GPU_PROCESS_INFO_VALID_INFO_COUNT + 7) / 8],
+    pub valid: [u8; GPU_PROCESS_INFO_VALID_INFO_COUNT.div_ceil(u8::BITS as _)],
 }
 
 #[repr(C)]

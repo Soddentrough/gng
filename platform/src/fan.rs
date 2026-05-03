@@ -48,6 +48,15 @@ where
     refreshing: AtomicBool,
 }
 
+impl<FC> Default for FanHandler<FC>
+where
+    FC: FanCache + Send,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<FC> FanHandler<FC>
 where
     FC: FanCache + Send,

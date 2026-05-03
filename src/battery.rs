@@ -35,9 +35,7 @@ pub fn handle_request() -> nng::Buffer {
 
     let response = Response {
         body: Some(ResponseBody::Batteries(BatteryResponse {
-            response: Some(BatteryResponseKind::Batteries(BatteryList {
-                batteries: batteries,
-            })),
+            response: Some(BatteryResponseKind::Batteries(BatteryList { batteries })),
         })),
     };
     response.encoded_len();

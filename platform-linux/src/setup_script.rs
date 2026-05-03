@@ -30,15 +30,15 @@ use crate::util::ELEVATION_COMMAND;
 
 pub const COMMAND: &str = "/tmp/missioncenter-magpie-setup";
 
-pub const SCRIPT_CONTENT: &str = std::include_str!("../bin/missioncenter-magpie-setup-linux");
+pub const SCRIPT_CONTENT: &str = include_str!("../bin/missioncenter-magpie-setup-linux");
 
 pub fn run(revert: bool) -> Result<(), String> {
-    let Ok(file_name) = get_file_name() else {
+    let Some(file_name) = get_file_name() else {
         return Err("Could not find file!".to_string());
     };
     let mut command = Command::new(ELEVATION_COMMAND[0]);
     let mut command = command
-        .arg(&ELEVATION_COMMAND[1])
+        .arg(ELEVATION_COMMAND[1])
         .arg(&file_name)
         .stdout(Stdio::inherit());
     if revert {
@@ -57,7 +57,7 @@ pub fn run(revert: bool) -> Result<(), String> {
 }
 
 pub fn open() -> Result<(), String> {
-    let Ok(file_name) = get_file_name() else {
+    let Some(file_name) = get_file_name() else {
         return Err("Could not find file!".to_string());
     };
     let mut command = Command::new("xdg-open");
@@ -65,16 +65,16 @@ pub fn open() -> Result<(), String> {
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-pub fn get_file_name() -> Result<String, ()> {
+pub fn get_file_name() -> Option<String> {
     let path = COMMAND.to_string();
     match create_script(&path) {
-        Ok(()) => Ok(path),
+        Ok(()) => Some(path),
         Err(e) => {
             if e.kind() == ErrorKind::AlreadyExists {
-                return Ok(path);
+                return Some(path);
             }
             log::info!("Could not create temp script file!: `{e}`",);
-            Err(())
+            None
         }
     }
 }
@@ -87,19 +87,16 @@ pub fn get_elevation_command() -> String {
     .into()
 }
 
-fn create_script(path: &String) -> io::Result<()> {
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&path)?;
+fn create_script(path: &str) -> io::Result<()> {
+    let mut file = OpenOptions::new().create_new(true).write(true).open(path)?;
 
     file.write_all(SCRIPT_CONTENT.as_bytes())?;
     file.sync_all()?;
 
     // change file as executable
-    let mut perms = std::fs::metadata(&path)?.permissions();
+    let mut perms = std::fs::metadata(path)?.permissions();
     perms.set_mode(0o755);
-    set_permissions(&path, perms)?;
+    set_permissions(path, perms)?;
 
     Ok(())
 }

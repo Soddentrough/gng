@@ -105,11 +105,8 @@ pub fn device_name(device_name_cache: &mut HashMap<String, String>, udi: &str) -
         };
 
         modalias.clear();
-        match modalias_file.read_to_string(&mut modalias) {
-            Err(_) => {
-                continue;
-            }
-            _ => {}
+        if modalias_file.read_to_string(&mut modalias).is_err() {
+            continue;
         }
         modalias = modalias.trim().to_owned();
         if max_key_len == i32::MAX {

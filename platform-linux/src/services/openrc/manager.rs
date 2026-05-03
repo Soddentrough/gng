@@ -26,7 +26,7 @@ pub struct ServiceManager {}
 
 impl ServiceManager {
     pub fn new() -> Result<Self, OpenRCError> {
-        if let None = rc_lib() {
+        if rc_lib().is_none() {
             return Err(OpenRCError::LibraryNotFound);
         }
 

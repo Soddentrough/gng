@@ -46,12 +46,10 @@ pub fn open(pid: u32) -> Option<std::fs::File> {
 
 pub fn parse_io_file(io_file_content: &str) -> [u64; 7] {
     let mut output = [0u64; 7];
-    let mut part_index = 0;
 
-    for entry in io_file_content.lines() {
-        let entry = entry.split_whitespace().last().unwrap_or("");
-        output[part_index] = entry.trim().parse::<u64>().unwrap_or(0);
-        part_index += 1;
+    for (part_index, entry) in io_file_content.lines().enumerate() {
+        let entry = entry.split_whitespace().last().unwrap_or_default();
+        output[part_index] = entry.trim().parse::<u64>().unwrap_or_default();
     }
 
     output

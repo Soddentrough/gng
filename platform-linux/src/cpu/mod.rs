@@ -26,6 +26,7 @@ use power_draw::PowerDraw;
 use ticks::Ticks;
 
 mod cache;
+#[allow(clippy::module_inception)]
 mod cpu;
 mod cpufreq;
 mod power_draw;

@@ -35,7 +35,7 @@ pub fn handle_request() -> nng::Buffer {
 
     let response = Response {
         body: Some(ResponseBody::Fans(FansResponse {
-            response: Some(FansResponseKind::Fans(FanList { fans: fans })),
+            response: Some(FansResponseKind::Fans(FanList { fans })),
         })),
     };
     response.encoded_len();
