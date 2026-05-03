@@ -27,7 +27,7 @@ stages:
     - apt-get install -y build-essential curl cmake git protobuf-compiler python3-pip libdrm-dev libgbm-dev libudev-dev pkg-config mold
     - ln -sf /usr/bin/mold /usr/bin/ld
 
-    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain=1.94.0 -y
     - export PATH="$HOME/.cargo/bin:$PATH"
     - cargo install toml2json
 
@@ -35,6 +35,7 @@ stages:
 
 check-fmt:
   stage: build
+  interruptible: true
   before_script:
     - !reference [ ".shared", "setup_apt" ]
     - !reference [ ".shared", "install_deps" ]
@@ -44,8 +45,21 @@ check-fmt:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
+check-clippy:
+  stage: build
+  interruptible: true
+  before_script:
+    - !reference [ ".shared", "setup_apt" ]
+    - !reference [ ".shared", "install_deps" ]
+    - !reference [ ".shared", "checkout_submodule" ]
+  script:
+    - cargo clippy --all-targets --all-features -- -D warnings
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
 build-job-x86:
   stage: build
+  interruptible: true
   before_script:
     - !reference [ ".shared", "setup_apt" ]
     - !reference [ ".shared", "install_deps" ]
@@ -58,6 +72,7 @@ build-job-x86:
 
 build-job-arm:
   stage: build
+  interruptible: true
   tags:
     - saas-linux-medium-arm64
   before_script:
