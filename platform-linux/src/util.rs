@@ -198,18 +198,21 @@ pub fn read_i64<'a>(path: impl Into<&'a str>, what: &str) -> Option<i64> {
     Some(result)
 }
 
-pub fn read_u64<'a>(path: impl Into<&'a str>, what: &str) -> Option<u64> {
-    let mut buffer = [0; 64];
-    let bytes_read = read_bytes_fixed(path, what, &mut buffer)?;
+pub fn parse_u64(bytes: &[u8], base: u8, what: &str) -> Option<u64> {
+    let c_str = CStr::from_bytes_until_nul(bytes)
+        .inspect_err(|e| {
+            log::warn!(
+                "Failed to read {what}. No NULL byte present in buffer: `{:?} (trimmed)`: {}",
+                &bytes[..20.min(bytes.len())],
+                e,
+            );
+        })
+        .ok()?;
 
     // Check for negative values
     {
-        let buffer = unsafe { std::str::from_utf8_unchecked(&buffer[..bytes_read.get()]) };
-        if buffer.trim_ascii_start().starts_with('-') {
-            log::warn!(
-                "Failed to read {what}. Negative value: `{}`",
-                buffer.trim_ascii()
-            );
+        if bytes.trim_ascii_start().starts_with(b"-") {
+            log::warn!("Failed to read {what}. Negative value: `{c_str:?}`",);
             return None;
         }
     }
@@ -218,26 +221,26 @@ pub fn read_u64<'a>(path: impl Into<&'a str>, what: &str) -> Option<u64> {
 
     // Set errno to 0 before calling strtoull
     unsafe { libc::__errno_location().write(0) };
-    let result = unsafe { libc::strtoull(buffer.as_ptr() as _, &mut end_ptr, 10) };
+    let result = unsafe { libc::strtoull(bytes.as_ptr() as _, &mut end_ptr, base as _) };
     let errno = unsafe { *libc::__errno_location() };
 
     if errno == libc::ERANGE && result == c_ulonglong::MAX {
-        log::warn!(
-            "Failed to read {what}. Value out of range: `{:?}`",
-            CStr::from_bytes_until_nul(&buffer)
-        );
+        log::warn!("Failed to read {what}. Value out of range: `{c_str:?}`",);
         return None;
     }
 
     if result == 0 && errno != 0 {
-        log::warn!(
-            "Failed to read {what}. Invalid value: `{:?}`",
-            CStr::from_bytes_until_nul(&buffer)
-        );
+        log::warn!("Failed to read {what}. Invalid value: `{c_str:?}`",);
         return None;
     }
 
     Some(result)
+}
+
+pub fn read_u64<'a>(path: impl Into<&'a str>, what: &str) -> Option<u64> {
+    let mut buffer = [0; 64];
+    let _ = read_bytes_fixed(path, what, &mut buffer)?;
+    parse_u64(&buffer, 10, what)
 }
 
 pub async fn stream_has_contents<T>(

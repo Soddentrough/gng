@@ -31,16 +31,16 @@ use virtual_terminal::Output;
 
 use magpie_platform::processes::{NetworkStatsError, PermissionsError, Process};
 
+use crate::processes::mem_hybrid::{hybrid_pss, MemoryMaps};
+use crate::util::async_runtime;
 pub use linux_process::ProcessStats;
 pub use manager::ProcessManager;
-
-use crate::util::async_runtime;
 
 mod io;
 mod linux_process;
 mod manager;
+mod mem_hybrid;
 mod raw_stats;
-mod smaps_rollup;
 mod stat;
 mod statm;
 
@@ -119,6 +119,8 @@ pub struct ProcessCache {
 
     nethogs_reciever: Receiver<NethogsRecord>,
     nethogs_process_lut: HashMap<u32, NethogsRecord>,
+
+    memory_maps: MemoryMaps,
 }
 
 async fn run_nethogs(sender: Sender<NethogsRecord>) {
@@ -229,6 +231,8 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
             network_stats_error: None,
             nethogs_reciever: rx,
             nethogs_process_lut: HashMap::new(),
+
+            memory_maps: Default::default(),
         }
     }
 
@@ -283,8 +287,9 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
             }
         };
 
-        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-
+        // Floor capacity at 500 to avoid reallocations on cold start when `old_processes` is empty;
+        // a typical Linux desktop should have around 500 running processes.
+        let mut pids = Vec::with_capacity(old_processes.len().max(500));
         let proc_entries = proc
             .filter_map(|e| e.ok())
             .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false));
@@ -293,7 +298,14 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 Some(pid) => pid,
                 _ => continue,
             };
+            pids.push(pid);
+        }
 
+        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+
+        self.memory_maps.refresh(&pids);
+
+        for pid in pids.iter().copied() {
             let Some(mut stat_file) = stat::open(pid) else {
                 continue;
             };
@@ -437,30 +449,8 @@ impl magpie_platform::processes::ProcessCache for ProcessCache {
                 .map(|p| p.as_os_str().to_string_lossy().to_string())
                 .unwrap_or("".to_owned());
 
-            let smaps = smaps_rollup::open(pid).and_then(|mut smaps_file| {
-                read_buffer.clear();
-                match smaps_file.read_to_string(&mut read_buffer) {
-                    Ok(rb) if rb > 0 => Some(smaps_rollup::parse(&read_buffer)),
-                    Ok(_) => {
-                        log::debug!(
-                            "Failed to read `smaps_rollup` information for process {}",
-                            pid
-                        );
-                        None
-                    }
-                    Err(e) => {
-                        log::debug!(
-                            "Failed to read `smaps_rollup` information for process {}: {}",
-                            pid,
-                            e
-                        );
-                        None
-                    }
-                }
-            });
-
-            let (memory, swap) = if let Some(smaps) = smaps {
-                (smaps.pss_kb, smaps.swap_pss)
+            let (memory, swap) = if let Some((pss, swap_pss)) = hybrid_pss(pid, &self.memory_maps) {
+                (pss, swap_pss)
             } else {
                 (
                     statm::open(pid)
