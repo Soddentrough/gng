@@ -81,6 +81,7 @@ message Gpu {
   optional ApiVersion cuda_version = 30;
   required bool encode_decode_shared = 32;
   map<uint32, Process> processes = 33;
+  optional bool is_npu = 34;
 }
 
 message GpusRequest {}

@@ -33,6 +33,7 @@ use nvtop::{
 use run_forked::run_forked;
 
 mod gl_info;
+mod npu;
 #[allow(unused)]
 mod nvtop;
 mod run_forked;
@@ -43,6 +44,7 @@ pub struct GpuCache {
     gpu_list: Arc<RwLock<nvtop::ListHead>>,
     gpus: HashMap<String, Gpu>,
     proc_refresh_counter: u8,
+    npus: Vec<npu::AmdNpu>,
 }
 
 impl magpie_platform::gpus::GpuCache for GpuCache {
@@ -177,10 +179,34 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
             }
         }
 
+        let mut npus = Vec::new();
+        if let Ok(entries) = glob::glob("/sys/class/accel/accel?") {
+            for entry in entries.flatten() {
+                if let Some(npu) = npu::AmdNpu::from_sysfs_path(&entry) {
+                    npus.push(npu);
+                }
+            }
+        }
+
+        for npu in &npus {
+            let pci_id = npu.pci_slot.clone();
+            let gpu = Gpu {
+                id: pci_id.clone(),
+                vendor_id: npu.vendor_id,
+                device_id: npu.device_id,
+                device_name: Some(npu.device_name.clone()),
+                encode_decode_shared: false,
+                is_npu: Some(true),
+                ..Default::default()
+            };
+            gpus.insert(pci_id, gpu);
+        }
+
         Self {
             gpu_list,
             gpus,
             proc_refresh_counter: 0,
+            npus,
         }
     }
 
@@ -417,6 +443,24 @@ impl magpie_platform::gpus::GpuCache for GpuCache {
                     },
                 };
                 gpu.processes.insert(nvtop_proc.pid as u32, process);
+            }
+        }
+
+        for npu in &self.npus {
+            if let Some(gpu) = self.gpus.get_mut(&npu.pci_slot) {
+                gpu.utilization_percent = npu.usage_percent();
+                gpu.power_draw_watts = npu.power_draw_watts();
+                gpu.max_power_draw_watts = npu.max_power_draw_watts();
+                gpu.temperature_c = npu.temperature_c();
+                
+                if let Some((h_clock_hz, mp_npu_clock_hz)) = npu.query_clock_metadata() {
+                    gpu.clock_speed_mhz = Some((h_clock_hz / 1_000_000) as u32);
+                    gpu.memory_speed_mhz = Some((mp_npu_clock_hz / 1_000_000) as u32);
+                }
+                
+                if let Some(res_info) = npu.query_resource_info() {
+                    gpu.max_clock_speed_mhz = Some(res_info.npu_clk_max as u32);
+                }
             }
         }
     }
